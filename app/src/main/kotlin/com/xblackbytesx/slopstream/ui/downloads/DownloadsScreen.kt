@@ -1,5 +1,11 @@
 package com.xblackbytesx.slopstream.ui.downloads
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.xblackbytesx.slopstream.ui.components.tvBackToTop
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.xblackbytesx.slopstream.ui.components.ActionIcon
+import com.xblackbytesx.slopstream.ui.components.tvFocusRing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,17 +26,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,7 +81,7 @@ class DownloadsViewModel @Inject constructor(private val downloads: Downloads) :
 
 /**
  * Videos saved on this device (decision 24): what they take, what is left, and deleting one or
- * all. Reached from Watch later, next to History.
+ * all. Reached from Watch later on phones, from the rail on TV.
  */
 @Composable
 fun DownloadsScreen(play: (DownloadEntity) -> Unit, vm: DownloadsViewModel = hiltViewModel()) {
@@ -91,14 +93,17 @@ fun DownloadsScreen(play: (DownloadEntity) -> Unit, vm: DownloadsViewModel = hil
             title = "Downloads",
             status = "${summary.items.size} ${if (summary.items.size == 1) "video" else "videos"} · ${bytes(summary.used)} used · ${bytes(summary.free)} free",
             actions = {
-                if (summary.items.isNotEmpty()) IconButton(onClick = { confirmAll = true }) { Icon(Icons.Filled.DeleteSweep, "Delete all downloads") }
+                if (summary.items.isNotEmpty()) ActionIcon(Icons.Filled.DeleteSweep, "Delete all downloads", { confirmAll = true })
             },
         )
         if (summary.items.isEmpty()) {
-            EmptyState("No downloads", "Long-press a video, or open More in the player, and pick Download to watch it without a connection.")
+            EmptyState("No downloads", "Long-press a video, or pick Download in the player, to watch it without a connection.")
             return@Column
         }
+        val listState = rememberLazyListState()
         LazyColumn(
+            state = listState,
+            modifier = Modifier.tvBackToTop(listState),
             contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -117,8 +122,8 @@ fun DownloadsScreen(play: (DownloadEntity) -> Unit, vm: DownloadsViewModel = hil
             onDismissRequest = { confirmAll = false },
             title = { Text("Delete all downloads?") },
             text = { Text("This frees ${bytes(summary.used)} on this device. Your watch progress stays.") },
-            confirmButton = { TextButton(onClick = { vm.removeAll(); confirmAll = false }) { Text("Delete all") } },
-            dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("Cancel") } },
+            confirmButton = { TextButton(modifier = Modifier.tvFocusRing(), onClick = { vm.removeAll(); confirmAll = false }) { Text("Delete all") } },
+            dismissButton = { TextButton(modifier = Modifier.tvFocusRing(), onClick = { confirmAll = false }) { Text("Cancel") } },
             containerColor = Palette.Surface,
         )
     }
@@ -153,9 +158,7 @@ private fun DownloadRow(item: DownloadItem, onOpen: () -> Unit, onDelete: () -> 
                     )
                 }
             }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, if (state == DownloadState.DONE) "Delete download" else "Cancel download")
-            }
+            ActionIcon(Icons.Filled.Delete, if (state == DownloadState.DONE) "Delete download" else "Cancel download", onDelete)
         }
     }
 }

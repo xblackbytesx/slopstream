@@ -1,5 +1,8 @@
 package com.xblackbytesx.slopstream.ui.feed
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.xblackbytesx.slopstream.ui.components.ToggleChip
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
@@ -19,8 +22,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,12 +29,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -148,6 +147,8 @@ fun ShortsScreen(nav: ListNav, vm: ShortsViewModel = hiltViewModel()) {
 @Composable
 fun WatchLaterScreen(nav: ListNav, vm: WatchLaterViewModel = hiltViewModel()) {
     val items = vm.items.collectAsLazyPagingItems()
+    // On TV, History and Downloads have their own places on the rail.
+    val isTv = LocalIsTv.current
     VideoListScreen(
         title = "Watch later",
         items = items,
@@ -155,12 +156,12 @@ fun WatchLaterScreen(nav: ListNav, vm: WatchLaterViewModel = hiltViewModel()) {
         vm = vm,
         nav = nav,
         serviceBar = true,
-        subHeader = {
+        subHeader = if (isTv) null else ({
             FlowRow(Modifier.padding(horizontal = LocalDims.current.gutter).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton("History", nav.history, icon = Icons.Filled.History)
                 SecondaryButton("Downloads", nav.downloads, icon = Icons.Filled.Download)
             }
-        },
+        }),
         empty = { EmptyState("Nothing saved", "Long-press a video, or press the menu button on the remote, to keep it for later.") },
     )
 }
@@ -202,14 +203,7 @@ fun ChannelScreen(nav: ListNav, onUnsubscribed: () -> Unit, vm: ChannelViewModel
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                vm.tabs.forEach { t ->
-                    FilterChip(
-                        selected = t == tab,
-                        onClick = { vm.select(t) },
-                        label = { Text(t.label) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Palette.Accent, selectedLabelColor = Palette.OnAccent),
-                    )
-                }
+                vm.tabs.forEach { t -> ToggleChip(selected = t == tab, onClick = { vm.select(t) }, label = t.label) }
                 SecondaryButton(
                     if (favorite) "Favorite" else "Add to favorites",
                     { vm.setFavorite(!favorite) },
@@ -309,7 +303,7 @@ private fun VideoListScreen(
             actions = {
                 if (!isTv) IconButton(onClick = nav.search) { Icon(Icons.Filled.Search, "Search") }
                 if (refresh != null && isTv) {
-                    IconButton(onClick = vm::refreshNow, enabled = !refresh.running) { Icon(Icons.Filled.Refresh, "Refresh") }
+                    SecondaryButton("Refresh", vm::refreshNow, icon = Icons.Filled.Refresh, enabled = !refresh.running)
                 }
             },
         )

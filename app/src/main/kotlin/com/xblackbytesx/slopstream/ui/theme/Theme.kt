@@ -1,7 +1,11 @@
 package com.xblackbytesx.slopstream.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -85,6 +89,12 @@ private val AppTypography: Typography = run {
     )
 }
 
+private val TvRipple = RippleConfiguration(
+    color = Palette.Accent,
+    rippleAlpha = RippleAlpha(draggedAlpha = 0.24f, focusedAlpha = 0.38f, hoveredAlpha = 0.16f, pressedAlpha = 0.32f),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SlopstreamTheme(isTv: Boolean, content: @Composable () -> Unit) {
     MaterialTheme(
@@ -99,6 +109,9 @@ fun SlopstreamTheme(isTv: Boolean, content: @Composable () -> Unit) {
     ) {
         CompositionLocalProvider(
             LocalIsTv provides isTv,
+            // From across the room the stock focus tint (10 %) is invisible on a dark theme:
+            // on TV every Material control lights up in the accent when focused.
+            LocalRippleConfiguration provides if (isTv) TvRipple else LocalRippleConfiguration.current,
             LocalDims provides if (isTv) TvDims else PhoneDims,
             LocalContentColor provides Palette.Text,
             content = content,

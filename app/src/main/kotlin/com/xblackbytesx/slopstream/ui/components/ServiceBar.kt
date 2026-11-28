@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,12 +33,7 @@ fun ServiceBar(state: ServiceState, onSelect: (SourceKey) -> Unit, onSignIn: (So
         if (state.visible.size > 1) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.visible.forEach { key ->
-                    FilterChip(
-                        selected = key == state.current,
-                        onClick = { onSelect(key) },
-                        label = { Text(key.label) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Palette.Accent, selectedLabelColor = Palette.OnAccent),
-                    )
+                    ToggleChip(selected = key == state.current, onClick = { onSelect(key) }, label = key.label)
                 }
             }
         }

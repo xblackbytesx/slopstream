@@ -1,5 +1,8 @@
 package com.xblackbytesx.slopstream.ui.player
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.xblackbytesx.slopstream.ui.components.ActionIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -10,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -18,17 +20,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,23 +88,22 @@ fun MiniPlayer(engine: PlayerEngine, onOpen: (source: String, videoId: String, t
                     Text(plan.channelName, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            IconButton(onClick = {
+            ActionIcon(
                 when {
-                    state.ended -> { player.seekTo(0); player.play() }
-                    player.isPlaying -> player.pause()
-                    else -> player.play()
-                }
-            }) {
-                Icon(
+                    state.ended -> Icons.Filled.Replay
+                    state.playing -> Icons.Filled.Pause
+                    else -> Icons.Filled.PlayArrow
+                },
+                if (state.playing) "Pause" else "Play",
+                {
                     when {
-                        state.ended -> Icons.Filled.Replay
-                        state.playing -> Icons.Filled.Pause
-                        else -> Icons.Filled.PlayArrow
-                    },
-                    if (state.playing) "Pause" else "Play",
-                )
-            }
-            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Stop and close") }
+                        state.ended -> { player.seekTo(0); player.play() }
+                        player.isPlaying -> player.pause()
+                        else -> player.play()
+                    }
+                },
+            )
+            ActionIcon(Icons.Filled.Close, "Stop and close", onClose)
         }
     }
 }

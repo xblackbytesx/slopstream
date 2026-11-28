@@ -86,7 +86,7 @@ A new service is a new JVM module implementing `ContentSource`, registered in
    run applies the recommended cap (stricter of display and network); later runs only show
    it.
 8. **One APK, two UIs.** TV = `UiModeManager` television or leanback feature: left rail
-   (expands on focus), 10-foot focus lift, D-pad player. Phone: bottom bar, pull to refresh,
+   (expands on focus), 10-foot focus lift, D-pad player (remote reach: decision 34). Phone: bottom bar, pull to refresh,
    gestures, PiP. tv-material was not needed; plain Material3 with our own focus styling.
 9. **PoToken**: NewPipe's BotGuard WebView, ported to coroutines (`potoken/`). On
    2026-10-22 the extractor served working streams via its visionOS client without one, so
@@ -324,6 +324,22 @@ A new service is a new JVM module implementing `ContentSource`, registered in
       service adds the session again whenever it starts (`BackgroundAudioTest`, which fails on
       the old code). A headset's play button with the app idle in the background still can't
       start it (Android refuses); playing from the app or its notification always can.
+    - Still reported 2026-11-11 after that fix (fresh app start fine, an app open for a while
+      not), so the cause is not confirmed. Every play now asks for a service start even with
+      an instance around (one only bound by the media controls is no longer "started"; one
+      just told to stop is on its way out), and `PlaybackLog` (Settings, "Background playback
+      log") records service, screen, activity and player events with the process importance
+      and foreground state, ticking for a minute after the screen goes off.
+    - Cause found 2026-11-11 from a device logcat: "MSessionService: Terminating service that
+      was started by a stale start intent". Opening another download ends the old session and
+      starts a new one before the old service instance's onDestroy; the new session went to
+      that dying instance, its Media3 asked to start itself (a start intent carrying that
+      instance's id) and died, and the next instance threw that intent out as stale and
+      stopped itself. Rule: `BackgroundAudio.stop` forgets the instance at once, a session is
+      never handed to an instance from outside, and the service takes it only in its own
+      onCreate or onStartCommand (which also makes it the service again). Never strip Media3's
+      `intent.uid` extra to dodge the check: an instance that gets a foreground start without
+      calling startForeground crashes.
     - Audio-only plays hold ExoPlayer's local wake lock while playing (`WAKE_MODE_LOCAL`).
     - More, "Watch the video" streams the video from the same position; a retry or 403
       recovery keeps streaming instead of falling back to the download.
@@ -498,6 +514,28 @@ A new service is a new JVM module implementing `ContentSource`, registered in
     - Live 2026-11-09 (`make smoke`, `ownExtractorDownloadsTheSame`): the 4K test video offers the
       same eight qualities with the same exact sizes as NewPipe; offer 404 ms with a new
       visitor, renewal 73 ms; the first 10 MB and the last 64 KB served.
+34. **Everything in reach of a remote** (2026-11-28, the user's call: Back, lost focus, buried
+    features and the player all got in the way on the Shield). Google TV / YouTube TV
+    conventions, no tv-material:
+    - **Back climbs one step at a time.** A scrolled list goes to its top and focuses its first
+      item (`Modifier.tvBackToTop(state)` on every top-level list and `VideoGrid`); at the top
+      of a top-level screen, onto the rail; on the rail, to Videos; on Videos' rail item, out
+      of the app. Other screens close at their top as before.
+    - **The rail lands on the screen shown** (`focusProperties.onEnter`), whatever row the
+      remote left from, and Right gives back the item you left (`focusRestorer` on the
+      content). History and Downloads are rail items on TV (eight items fit 540 dp); phones
+      keep them as Watch later's buttons.
+    - **One focus look for every control.** Tiles and rows lift (`focusLift`); Material
+      buttons, chips and icon buttons get the same accent ring (`tvFocusRing`, through
+      `PrimaryButton`, `SecondaryButton`, `ActionIcon`, `ToggleChip`); everything else gets an
+      accent focus tint (`LocalRippleConfiguration` on TV). Accent-filled controls get a white
+      ring and no tint (`AccentFilled`), or they would wash out. Refresh is a labelled button.
+    - **The player's extras are a row of pills on TV**, under play/pause (Down): Quality,
+      Description, Comments, Channel, Watch later, Download, Play on TV. More stays on phones
+      with the same items. Channel replaces the player, which would otherwise play on unseen
+      under the channel page. Channel and Watch later need the video's row in the library and
+      are off for a video sent to this TV.
+    - Not built: an up-next card at the end of a video (offered, the user chose without it).
 
 ## Invariants
 
@@ -531,8 +569,18 @@ A new service is a new JVM module implementing `ContentSource`, registered in
   bar for the player but never moves the content: composing the NavHost elsewhere rebuilt
   every screen and lost the tile to focus on Back (found on the Shield 2026-10-24;
   `TvNavigationTest`). Restoring focus retries for a few frames until the tile is attached.
-- **Text fields on TV let go of Up and Down** (`SearchBar`): Compose keeps them for the cursor
-  otherwise, and the remote could not reach the results.
+- **Text fields on TV let go of Up and Down** (`Modifier.tvLeavesOnUpDown()` on every
+  one-line field): Compose keeps them for the cursor otherwise, and the remote could not get
+  past the field.
+- **Back handlers on TV stack in composition order** (decision 34): the rail's handler is
+  composed after the NavHost (whose Back pops to Videos) so it wins on top-level screens, and a
+  list's `TvBackLadder`, composed later still, wins while the list is scrolled
+  (`TvRemoteTest`). Moving the rail's handler before the content silently hands Back to the
+  NavHost again.
+- **New TV controls use the shared ones** (`ActionIcon`, `ToggleChip`, `PrimaryButton`,
+  `SecondaryButton`) or `tvFocusRing`; a bare `IconButton` or `FilterChip` is nearly invisible
+  when focused from across the room. Compose tests start in touch mode: a focus test presses a
+  key first (or requests `InputMode.Keyboard`), or clickables won't take focus.
 - **Local network permission on Android 17+** (`ACCESS_LOCAL_NETWORK`, "Nearby devices") is
   asked when the user starts something that needs it (Connect, a LAN page), never at launch
   (`rememberLocalNetworkRequest`).

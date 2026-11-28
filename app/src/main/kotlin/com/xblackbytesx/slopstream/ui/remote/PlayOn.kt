@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.ui.remote
 
+import androidx.compose.runtime.getValue
+import com.xblackbytesx.slopstream.ui.components.ActionIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,12 +16,10 @@ import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -204,7 +204,7 @@ private fun TargetRow(target: Target, item: RemoteItem, sending: Boolean, modifi
             }
         }
         if (playing != null) {
-            IconButton(onClick = onRemote) { Icon(Icons.Filled.SettingsRemote, "Remote for ${target.name}", tint = Palette.Text) }
+            ActionIcon(Icons.Filled.SettingsRemote, "Remote for ${target.name}", onRemote, tint = Palette.Text)
         }
     }
 }

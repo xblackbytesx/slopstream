@@ -1,5 +1,6 @@
 package com.xblackbytesx.slopstream.ui.comments
 
+import com.xblackbytesx.slopstream.ui.components.tvFocusRing
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -165,7 +166,7 @@ fun CommentsList(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CommentRow(node.comment, Modifier.then(first?.let { Modifier.focusRequester(it) } ?: Modifier))
                 if (node.comment.replyCount > 0 && node.comment.replies != null) {
-                    TextButton(onClick = { onReplies(node.comment.id) }, modifier = Modifier.padding(start = 44.dp)) {
+                    TextButton(onClick = { onReplies(node.comment.id) }, modifier = Modifier.padding(start = 44.dp).tvFocusRing()) {
                         Text(
                             if (node.open) "Hide replies" else "${node.comment.replyCount} ${if (node.comment.replyCount == 1) "reply" else "replies"}",
                             color = Palette.Accent,
@@ -177,7 +178,7 @@ fun CommentsList(
                         node.replies.forEach { CommentRow(it, small = true) }
                         when {
                             node.loading -> Spinner()
-                            node.next != null -> TextButton(onClick = { onMoreReplies(node.comment.id) }) { Text("More replies", color = Palette.Accent) }
+                            node.next != null -> TextButton(modifier = Modifier.tvFocusRing(), onClick = { onMoreReplies(node.comment.id) }) { Text("More replies", color = Palette.Accent) }
                         }
                     }
                 }
@@ -188,9 +189,9 @@ fun CommentsList(
                 state.loading -> Spinner()
                 state.error != null -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(state.error, color = Palette.Live, style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = onMore) { Text("Try again", color = Palette.Accent) }
+                    TextButton(modifier = Modifier.tvFocusRing(), onClick = onMore) { Text("Try again", color = Palette.Accent) }
                 }
-                state.next != null -> TextButton(onClick = onMore) { Text("More comments", color = Palette.Accent) }
+                state.next != null -> TextButton(modifier = Modifier.tvFocusRing(), onClick = onMore) { Text("More comments", color = Palette.Accent) }
             }
         }
     }

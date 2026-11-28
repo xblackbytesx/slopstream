@@ -1,5 +1,6 @@
 package com.xblackbytesx.slopstream.ui.nav
 
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Slideshow
@@ -38,11 +41,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import com.xblackbytesx.slopstream.ui.components.LocalTvChrome
+import com.xblackbytesx.slopstream.ui.components.TvChrome
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -91,6 +101,7 @@ import com.xblackbytesx.slopstream.ui.search.SearchNav
 import com.xblackbytesx.slopstream.ui.search.SearchScreen
 import com.xblackbytesx.slopstream.ui.settings.DeviceCheckScreen
 import com.xblackbytesx.slopstream.ui.settings.ExtractorLogScreen
+import com.xblackbytesx.slopstream.ui.settings.PlaybackLogScreen
 import com.xblackbytesx.slopstream.ui.settings.SettingsScreen
 import com.xblackbytesx.slopstream.ui.settings.SyncConnectScreen
 import com.xblackbytesx.slopstream.ui.subscriptions.AddChannelScreen
@@ -100,7 +111,11 @@ import com.xblackbytesx.slopstream.ui.theme.LocalIsTv
 import com.xblackbytesx.slopstream.ui.theme.Palette
 import kotlin.reflect.KClass
 
-/** [tvOnly]: phones reach it from the screen headers instead, keeping the bottom bar at five. */
+/**
+ * [tvOnly]: phones reach it from a screen instead (Search from the headers, History and
+ * Downloads from Watch later), keeping the bottom bar at five. On TV every screen worth going
+ * back to is one press away on the rail.
+ */
 private data class TopLevel(val route: Any, val type: KClass<*>, val label: String, val icon: ImageVector, val tvOnly: Boolean = false)
 
 private val TOP_LEVEL = listOf(
@@ -108,6 +123,8 @@ private val TOP_LEVEL = listOf(
     TopLevel(VideosRoute, VideosRoute::class, "Videos", Icons.Filled.VideoLibrary),
     TopLevel(ShortsRoute, ShortsRoute::class, "Shorts", Icons.Filled.Slideshow),
     TopLevel(WatchLaterRoute, WatchLaterRoute::class, "Watch later", Icons.AutoMirrored.Filled.PlaylistPlay),
+    TopLevel(HistoryRoute, HistoryRoute::class, "History", Icons.Filled.History, tvOnly = true),
+    TopLevel(DownloadsRoute, DownloadsRoute::class, "Downloads", Icons.Filled.Download, tvOnly = true),
     TopLevel(SubscriptionsRoute, SubscriptionsRoute::class, "Subscriptions", Icons.Filled.Subscriptions),
     TopLevel(SettingsRoute, SettingsRoute::class, "Settings", Icons.Filled.Settings),
 )
@@ -225,9 +242,11 @@ fun AppNav(
                     signIn = signIn,
                     connectSync = { nav.navigate(SyncConnectRoute) },
                     openExtractorLog = { nav.navigate(ExtractorLogRoute) },
+                    openPlaybackLog = { nav.navigate(PlaybackLogRoute) },
                 )
             }
             composable<ExtractorLogRoute> { ExtractorLogScreen() }
+            composable<PlaybackLogRoute> { PlaybackLogScreen() }
             composable<SignInRoute> { SignInScreen(onDone = { nav.popBackStack() }) }
             composable<SyncConnectRoute> { SyncConnectScreen(onDone = { nav.popBackStack() }) }
             composable<AddChannelRoute> { AddChannelScreen() }
@@ -236,7 +255,20 @@ fun AppNav(
                 ChannelScreen(listNav.copy(play = { nav.play(it, fromChannel = true) }), onUnsubscribed = { nav.popBackStack() })
             }
             composable<PlayerRoute> {
-                PlayerScreen(onBack = { nav.popBackStack() }, enterPip = enterPip, onPlayOn = if (canPlayOn) ({ playOn = it }) else null)
+                PlayerScreen(
+                    onBack = { nav.popBackStack() },
+                    enterPip = enterPip,
+                    onPlayOn = if (canPlayOn) ({ playOn = it }) else null,
+                    // In place of the player: kept under the channel, it would play on unseen.
+                    onChannel = { source, id, name ->
+                        nav.popBackStack()
+                        // Opened from that channel's page: back to it, not a second copy.
+                        val under = nav.currentBackStackEntry
+                        val same = under?.destination?.hasRoute(ChannelRoute::class) == true &&
+                            under.toRoute<ChannelRoute>().let { it.source == source && it.channelId == id }
+                        if (!same) nav.navigate(ChannelRoute(source, id, name))
+                    },
+                )
             }
             composable<RemoteRoute> { RemoteScreen(onBack = { nav.popBackStack() }) }
             composable<ShortsPlayerRoute> { ShortsPlayerScreen(onBack = { nav.popBackStack() }, enterPip = enterPip) }
@@ -308,11 +340,34 @@ fun AppChrome(
     val selected = TOP_LEVEL.getOrNull(current)
     val shown = TOP_LEVEL.filter { hasShorts || it.route != ShortsRoute }
     if (LocalIsTv.current) {
+        val rail = remember { TOP_LEVEL.associateWith { FocusRequester() } }
+        var railFocused by remember { mutableStateOf(false) }
+        val home = TOP_LEVEL.first { it.route == VideosRoute }
+        val focusRail: () -> Unit = { selected?.let { runCatching { rail.getValue(it).requestFocus() } } }
+        val chrome = if (showNav) TvChrome(railFocused, topLevel = selected != null, focusRail) else null
         Row(Modifier.fillMaxSize().background(Palette.Background)) {
-            if (showNav) TvRail(shown, selected) { onSelect(TOP_LEVEL.indexOf(it)) }
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                content(Modifier.weight(1f).fillMaxWidth())
+            if (showNav) {
+                TvRail(shown, selected, rail, onFocused = { railFocused = it }) { onSelect(TOP_LEVEL.indexOf(it)) }
+            }
+            // Right from the rail goes back to what had focus here (the tile you left), not to
+            // whatever lines up with the rail item.
+            Column(Modifier.weight(1f).fillMaxHeight().focusRestorer().focusGroup()) {
+                CompositionLocalProvider(LocalTvChrome provides chrome) {
+                    content(Modifier.weight(1f).fillMaxWidth())
+                }
                 if (showNav) miniPlayer()
+            }
+        }
+        // Back on a top-level screen: onto the rail; on the rail, to Videos; on Videos' rail
+        // item, out of the app (no handler left). Composed after the NavHost, whose own Back
+        // (popping to Videos) it overrides; a scrolled list's TvBackLadder, composed later
+        // still, goes to the top first.
+        BackHandler(enabled = showNav && selected != null && (!railFocused || selected != home)) {
+            if (!railFocused) {
+                focusRail()
+            } else {
+                onSelect(TOP_LEVEL.indexOf(home))
+                runCatching { rail.getValue(home).requestFocus() }
             }
         }
     } else {
@@ -347,9 +402,18 @@ fun AppChrome(
     }
 }
 
-/** Icons only until the rail takes focus, then it widens to show labels. */
+/**
+ * Icons only until the rail takes focus, then it widens to show labels. Focus coming in from
+ * the screen lands on the screen's own item, wherever the remote left the screen.
+ */
 @Composable
-private fun TvRail(items: List<TopLevel>, current: TopLevel?, onSelect: (TopLevel) -> Unit) {
+private fun TvRail(
+    items: List<TopLevel>,
+    current: TopLevel?,
+    requesters: Map<TopLevel, FocusRequester>,
+    onFocused: (Boolean) -> Unit,
+    onSelect: (TopLevel) -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
     Column(
         Modifier
@@ -357,25 +421,30 @@ private fun TvRail(items: List<TopLevel>, current: TopLevel?, onSelect: (TopLeve
             .width(if (expanded) 220.dp else 80.dp)
             .animateContentSize()
             .background(Palette.Surface)
-            .onFocusChanged { expanded = it.hasFocus }
-            .padding(vertical = 28.dp, horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .onFocusChanged { expanded = it.hasFocus; onFocused(it.hasFocus) }
+            .focusProperties {
+                onEnter = { current?.let { requesters[it] }?.let { runCatching { it.requestFocus() } } }
+            }
+            .focusGroup()
+            // Eight items fit 540 dp (a 1080p TV) with room to spare.
+            .padding(vertical = 20.dp, horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             if (expanded) "Slopstream" else "S",
             style = MaterialTheme.typography.titleLarge,
             color = Palette.Accent,
-            modifier = Modifier.padding(start = 14.dp, bottom = 20.dp),
+            modifier = Modifier.padding(start = 14.dp, bottom = 12.dp),
             maxLines = 1,
         )
         items.forEach { t ->
-            RailItem(t, selected = t == current, expanded = expanded) { onSelect(t) }
+            RailItem(t, selected = t == current, expanded = expanded, Modifier.focusRequester(requesters.getValue(t))) { onSelect(t) }
         }
     }
 }
 
 @Composable
-private fun RailItem(t: TopLevel, selected: Boolean, expanded: Boolean, onClick: () -> Unit) {
+private fun RailItem(t: TopLevel, selected: Boolean, expanded: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val bg = when {
@@ -389,10 +458,10 @@ private fun RailItem(t: TopLevel, selected: Boolean, expanded: Boolean, onClick:
         else -> Palette.TextDim
     }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .height(44.dp)
+            .clip(RoundedCornerShape(22.dp))
             .background(bg)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 16.dp),

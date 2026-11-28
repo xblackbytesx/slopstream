@@ -1,5 +1,6 @@
 package com.xblackbytesx.slopstream.ui.settings
 
+import com.xblackbytesx.slopstream.ui.components.tvLeavesOnUpDown
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -314,7 +315,7 @@ fun ConnectContent(
                         placeholder = { Text("slopstream.example.com") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Palette.Accent),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().tvLeavesOnUpDown(),
                     )
                     if (askingLocalNetwork) {
                         Text(
@@ -352,7 +353,7 @@ fun ConnectContent(
                             singleLine = true,
                             placeholder = { Text("ss_…") },
                             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Palette.Accent),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().tvLeavesOnUpDown(),
                         )
                         SecondaryButton("Use token", { onToken(step.server, token) }, enabled = token.isNotBlank() && !busy)
                     }

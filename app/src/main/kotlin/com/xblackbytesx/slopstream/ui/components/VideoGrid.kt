@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.ui.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,13 +13,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
@@ -75,19 +73,14 @@ fun VideoGrid(
         if (state.layoutInfo.visibleItemsInfo.none { it.index == gridIndex }) state.scrollToItem(gridIndex)
         // The tile is attached a frame or more after it was scrolled to, and the screen may
         // still be coming in: try for a moment, frame by frame, until focus actually lands.
-        repeat(RESTORE_FRAMES) {
-            withFrameNanos { }
-            if (runCatching { restore.requestFocus(FocusDirection.Enter) }.getOrDefault(false)) {
-                pending = false
-                return@LaunchedEffect
-            }
-        }
+        if (restore.focusWhenAttached(RESTORE_FRAMES)) pending = false
     }
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(if (portrait) dims.shortTileMinWidth else dims.tileMinWidth),
         state = state,
-        modifier = modifier.fillMaxSize(),
+        // Back on a TV: scrolled down, to the first tile; at the top, onto the rail.
+        modifier = modifier.fillMaxSize().tvBackToTop(state),
         contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, top = 8.dp, bottom = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(dims.gridSpacing),
         verticalArrangement = Arrangement.spacedBy(dims.gridSpacing + 4.dp),

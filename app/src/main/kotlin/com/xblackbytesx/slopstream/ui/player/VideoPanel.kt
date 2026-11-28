@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.ui.player
 
+import androidx.compose.runtime.getValue
+import com.xblackbytesx.slopstream.ui.components.ActionIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -20,13 +22,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -127,7 +126,7 @@ fun VideoPanelContent(
                 PanelTab.entries.forEach { t -> TabChip(t.label, selected = t == shown) { onTab(t) } }
             }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onClose, modifier = Modifier.focusRequester(close)) { Icon(Icons.Filled.Close, "Close") }
+            ActionIcon(Icons.Filled.Close, "Close", onClose, Modifier.focusRequester(close))
         }
         when (shown) {
             PanelTab.DESCRIPTION -> DescriptionList(header, description, isTv, onSeek, first)

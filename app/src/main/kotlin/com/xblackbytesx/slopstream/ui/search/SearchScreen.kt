@@ -1,5 +1,12 @@
 package com.xblackbytesx.slopstream.ui.search
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.xblackbytesx.slopstream.ui.components.tvBackToTop
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.xblackbytesx.slopstream.ui.components.tvLeavesOnUpDown
+import com.xblackbytesx.slopstream.ui.components.ActionIcon
+import com.xblackbytesx.slopstream.ui.components.ToggleChip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,15 +34,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -43,12 +46,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,11 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -233,36 +230,19 @@ fun SearchBar(
             singleLine = true,
             placeholder = { Text("Channel or video title") },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
-            trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Clear, "Clear") } }) else null,
+            trailingIcon = if (query.isNotEmpty()) ({ ActionIcon(Icons.Filled.Clear, "Clear", { onQuery("") }) }) else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = {
                 onSubmit()
                 if (isTv) leave(FocusDirection.Down)
             }),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Palette.Accent),
-            modifier = modifier.widthIn(max = 640.dp).onPreviewKeyEvent { e ->
-                if (!isTv || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                when (e.key) {
-                    Key.DirectionDown -> leave(FocusDirection.Down)
-                    Key.DirectionUp -> leave(FocusDirection.Up)
-                    else -> false
-                }
-            },
+            modifier = modifier.widthIn(max = 640.dp).tvLeavesOnUpDown(),
         )
     }
     val controls: @Composable () -> Unit = controls@{
         if (globalService == null) return@controls
-        FilterChip(
-            selected = global,
-            onClick = { onGlobal(!global) },
-            label = { Text("Also search $globalService") },
-            leadingIcon = { if (global) Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) },
-            colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = Palette.Accent,
-                selectedLabelColor = Palette.OnAccent,
-                selectedLeadingIconColor = Palette.OnAccent,
-            ),
-        )
+        ToggleChip(selected = global, onClick = { onGlobal(!global) }, label = "Also search $globalService", checkWhenSelected = true)
         if (global) PrimaryButton("Search", onSubmit, enabled = query.isNotBlank())
     }
     val spacing = Arrangement.spacedBy(12.dp)
@@ -303,9 +283,11 @@ fun SearchResults(state: SearchState, actions: SearchActions, restoreFocusKey: S
         )
         return
     }
+    val gridState = rememberLazyGridState()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(dims.tileMinWidth),
-        modifier = Modifier.fillMaxSize(),
+        state = gridState,
+        modifier = Modifier.fillMaxSize().tvBackToTop(gridState),
         contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, top = 4.dp, bottom = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(dims.gridSpacing),
         verticalArrangement = Arrangement.spacedBy(dims.gridSpacing),

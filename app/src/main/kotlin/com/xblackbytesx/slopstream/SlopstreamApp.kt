@@ -16,6 +16,7 @@ import com.xblackbytesx.slopstream.data.Settings
 import com.xblackbytesx.slopstream.data.remote.RemoteReceiver
 import com.xblackbytesx.slopstream.data.sync.Durations
 import com.xblackbytesx.slopstream.data.sync.SyncScheduler
+import com.xblackbytesx.slopstream.playback.PlaybackLog
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,7 @@ class SlopstreamApp : Application(), Configuration.Provider, SingletonImageLoade
 
     override fun onCreate() {
         super.onCreate()
+        PlaybackLog.init(this)
         appScope.launch {
             settings.settings.map { it.refreshHours }.distinctUntilChanged().collect { hours ->
                 RefreshWorker.schedule(this@SlopstreamApp, hours)

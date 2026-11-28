@@ -1,5 +1,12 @@
 package com.xblackbytesx.slopstream.ui.player
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.PlaylistAddCheck
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import android.content.res.Configuration
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
@@ -20,7 +27,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,7 +40,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.HighQuality
@@ -47,17 +52,14 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -125,8 +127,10 @@ import kotlinx.coroutines.delay
 fun PlayerScreen(
     onBack: () -> Unit,
     enterPip: () -> Unit,
-    /** Null without a sync server: Play on TV under More (decision 28). */
+    /** Null without a sync server: Play on TV among the extras (decision 28). */
     onPlayOn: ((PlayOnRequest) -> Unit)? = null,
+    /** Leaves the player for the video's channel page (source, channel id, name). */
+    onChannel: ((String, String, String) -> Unit)? = null,
     vm: PlayerViewModel = hiltViewModel(),
     downloads: DownloadActions = hiltViewModel(),
 ) {
@@ -158,6 +162,10 @@ fun PlayerScreen(
             send(PlayOnRequest(item, startMs = if (live) 0 else player.currentPosition, fromPlayer = true))
         }
     }
+    // Both need the video's row in the library; neither for a video sent to this TV.
+    val own = row?.takeIf { vm.route.remote == null }
+    val channel = own?.takeIf { it.channelId.isNotBlank() }?.let { r -> onChannel?.let { go -> { go(r.source, r.channelId, r.channelName) } } }
+    val watchLater = own?.let { WatchLaterToggle(saved = it.inWatchLater, toggle = vm::toggleWatchLater) }
     PlayerChrome(
         engine = vm.engine,
         state = state,
@@ -170,9 +178,17 @@ fun PlayerScreen(
         published = published,
         download = download,
         onPlayOn = playOn,
+        onChannel = channel,
+        watchLater = watchLater,
     )
     DownloadSheetHost(downloads)
 }
+
+/** Watch later from the player: [saved] says which way [toggle] goes. */
+data class WatchLaterToggle(val saved: Boolean, val toggle: () -> Unit)
+
+/** One of the player's extras: a pill in the TV action row, an item under More on phones. */
+private data class PlayerAction(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 
 /**
  * The video surface plus everything drawn over it. Remote: OK plays/pauses, left/right seek
@@ -194,14 +210,18 @@ fun PlayerChrome(
     portraitShorts: Boolean = false,
     onPrevious: (() -> Unit)? = null,
     onNext: (() -> Unit)? = null,
-    /** Non-null: Comments under More, and its tab in the side panel. */
+    /** Non-null: Comments among the extras, and its tab in the side panel. */
     comments: CommentsLoader? = null,
     /** When it came out, as worded on its tile, for the Description tab. */
     published: String? = null,
-    /** Non-null: Download (or cancel, remove) under More. */
+    /** Non-null: Download (or cancel, remove) among the extras. */
     download: DownloadMenu? = null,
-    /** Non-null: Play on TV under More (decision 28). */
+    /** Non-null: Play on TV among the extras (decision 28). */
     onPlayOn: (() -> Unit)? = null,
+    /** Non-null: go to the video's channel (the player closes). */
+    onChannel: (() -> Unit)? = null,
+    /** Non-null: add to or remove from Watch later. */
+    watchLater: WatchLaterToggle? = null,
 ) {
     val isTv = LocalIsTv.current
     // The side panel and its tab; null while it is shut.
@@ -222,6 +242,27 @@ fun PlayerChrome(
     // An audio download plays like a podcast: controls stay up, the screen may sleep, no PiP.
     val audioOnly = localPlan?.audioOnly == true
     val hasDescription = state.plan?.details?.description?.isNotBlank() == true
+
+    // Everything beyond play, pause and seek. On TV a row of labelled pills under the
+    // transport (Down from Play), so every one is a press or two away; on phones under More.
+    val extras = buildList {
+        if (audioOnly) add(PlayerAction(Icons.Filled.OndemandVideo, "Watch the video (streams it)", engine::streamVideo))
+        if (hasDescription) add(PlayerAction(Icons.Filled.Description, "Description") { panel = PanelTab.DESCRIPTION })
+        if (comments != null) add(PlayerAction(Icons.AutoMirrored.Filled.Comment, "Comments") { panel = PanelTab.COMMENTS })
+        onChannel?.let { add(PlayerAction(Icons.Filled.AccountCircle, "Channel", it)) }
+        watchLater?.let {
+            if (it.saved) add(PlayerAction(Icons.Filled.PlaylistAddCheck, "In Watch later", it.toggle))
+            else add(PlayerAction(Icons.AutoMirrored.Filled.PlaylistAdd, "Watch later", it.toggle))
+        }
+        download?.let { add(PlayerAction(it.icon, it.label, it.onClick)) }
+        onPlayOn?.let { add(PlayerAction(Icons.Filled.Cast, "Play on TV", it)) }
+    }
+    val qualityLabel = state.plan?.takeIf { it.qualityOptions.size > 1 }?.let { it.chosenQuality?.label ?: "Quality" }
+    val tvActions = if (isTv) {
+        listOfNotNull(qualityLabel?.let { PlayerAction(Icons.Filled.HighQuality, it) { showQuality = true } }) + extras
+    } else {
+        null
+    }
 
     fun poke() { lastInteraction = System.currentTimeMillis(); visible = true }
     fun togglePlay() { if (player.isPlaying) player.pause() else { if (state.ended) player.seekTo(0); player.play() }; poke() }
@@ -319,7 +360,8 @@ fun PlayerChrome(
                     onTogglePlay = ::togglePlay,
                     onSeek = ::seekBy,
                     onQuality = { showQuality = true },
-                    onMore = if (hasDescription || comments != null || download != null || audioOnly || onPlayOn != null) ({ showMore = true }) else null,
+                    onMore = if (!isTv && extras.isNotEmpty()) ({ showMore = true }) else null,
+                    tvActions = tvActions,
                     onPip = if (!isTv) enterPip else null,
                     onInteract = ::poke,
                     compact = portraitShorts,
@@ -378,16 +420,7 @@ fun PlayerChrome(
         runCatching { rootFocus.requestFocus() }
     }
 
-    if (showMore) {
-        MoreDialog(
-            onDescription = if (hasDescription) ({ panel = PanelTab.DESCRIPTION }) else null,
-            onComments = comments?.let { { panel = PanelTab.COMMENTS } },
-            download = download,
-            onWatchVideo = if (audioOnly) engine::streamVideo else null,
-            onPlayOn = onPlayOn,
-            onDismiss = { showMore = false },
-        )
-    }
+    if (showMore) MoreDialog(extras, onDismiss = { showMore = false })
 
     if (showQuality) {
         state.plan?.takeIf { it.qualityOptions.size > 1 }?.let { plan ->
@@ -449,6 +482,8 @@ private fun Controls(
     onPip: (() -> Unit)?,
     onInteract: () -> Unit,
     compact: Boolean,
+    /** TV: the extras as a row of pills under the transport (quality first), in place of More. */
+    tvActions: List<PlayerAction>? = null,
 ) {
     val player = engine.player
     var position by remember { mutableLongStateOf(player.currentPosition) }
@@ -519,11 +554,19 @@ private fun Controls(
                 )
                 if (!live && !compact) RoundButton(Icons.Filled.Forward10, "Forward 10 seconds", { onSeek(10_000) }, onInteract)
                 Spacer(Modifier.weight(1f))
-                if (state.plan?.qualityOptions.orEmpty().size > 1) {
+                if (tvActions == null && state.plan?.qualityOptions.orEmpty().size > 1) {
                     RoundButton(Icons.Filled.HighQuality, "Quality", onQuality, onInteract)
                 }
                 onMore?.let { RoundButton(Icons.Filled.MoreVert, "More", it, onInteract) }
                 onPip?.let { RoundButton(Icons.Filled.PictureInPictureAlt, "Picture in picture", it, onInteract) }
+            }
+            if (!tvActions.isNullOrEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 14.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    tvActions.forEach { a -> ActionPill(a.icon, a.label, a.onClick, onInteract) }
+                }
             }
         }
     }
@@ -551,6 +594,28 @@ private fun RoundButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, label, tint = if (focused) Palette.OnAccent else Color.White, modifier = Modifier.size(size * 0.55f))
+    }
+}
+
+/** A labelled control for the TV action row; lights up like [RoundButton] when focused. */
+@Composable
+private fun ActionPill(icon: ImageVector, label: String, onClick: () -> Unit, onInteract: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    LaunchedEffect(focused) { if (focused) onInteract() }
+    Row(
+        Modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (focused) Palette.Accent else Color(0x33FFFFFF))
+            .clickable(interactionSource = interaction, indication = null) { onClick(); onInteract() }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val tint = if (focused) Palette.OnAccent else Color.White
+        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = tint, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
 
@@ -590,32 +655,18 @@ private fun SeekBar(position: Long, buffered: Long, duration: Long, onSeekTo: (L
     )
 }
 
-/** What the player keeps out of its control row: the side panel, downloading and playing on a TV. */
+/** What the player keeps out of its control row on phones: the side panel, the channel, saving. */
 @Composable
-private fun MoreDialog(
-    onDescription: (() -> Unit)?,
-    onComments: (() -> Unit)?,
-    download: DownloadMenu?,
-    onWatchVideo: (() -> Unit)?,
-    onPlayOn: (() -> Unit)?,
-    onDismiss: () -> Unit,
-) {
+private fun MoreDialog(items: List<PlayerAction>, onDismiss: () -> Unit) {
     val first = remember { FocusRequester() }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.width(340.dp).background(Palette.Surface, RoundedCornerShape(20.dp)).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // The first item takes focus (TV).
-            val items = listOfNotNull(
-                onWatchVideo?.let { Triple(Icons.Filled.OndemandVideo, "Watch the video (streams it)", it) },
-                onPlayOn?.let { Triple(Icons.Filled.Cast, "Play on TV…", it) },
-                onDescription?.let { Triple(Icons.Filled.Description, "Description", it) },
-                onComments?.let { Triple(Icons.AutoMirrored.Filled.Comment, "Comments", it) },
-                download?.let { Triple(it.icon, it.label, it.onClick) },
-            )
-            items.forEachIndexed { i, (icon, label, action) ->
-                MenuItem(icon, label, if (i == 0) Modifier.focusRequester(first) else Modifier) { onDismiss(); action() }
+            // The first item takes focus (a keyboard or a remote).
+            items.forEachIndexed { i, a ->
+                MenuItem(a.icon, a.label, if (i == 0) Modifier.focusRequester(first) else Modifier) { onDismiss(); a.onClick() }
             }
         }
     }

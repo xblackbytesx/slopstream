@@ -1,5 +1,12 @@
 package com.xblackbytesx.slopstream.ui.subscriptions
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.xblackbytesx.slopstream.ui.components.tvBackToTop
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.xblackbytesx.slopstream.ui.components.tvLeavesOnUpDown
+import com.xblackbytesx.slopstream.ui.components.ActionIcon
+import com.xblackbytesx.slopstream.ui.components.tvFocusRing
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,11 +47,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -141,8 +146,8 @@ fun SubscriptionsScreen(
             onDismissRequest = { confirm = null },
             title = { Text("Unsubscribe from ${s.name}?") },
             text = { Text("Its videos disappear from your feeds. Watch later keeps what you saved.") },
-            confirmButton = { TextButton(onClick = { vm.unsubscribe(s); confirm = null }) { Text("Unsubscribe") } },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+            confirmButton = { TextButton(modifier = Modifier.tvFocusRing(), onClick = { vm.unsubscribe(s); confirm = null }) { Text("Unsubscribe") } },
+            dismissButton = { TextButton(modifier = Modifier.tvFocusRing(), onClick = { confirm = null }) { Text("Cancel") } },
             containerColor = Palette.Surface,
         )
     }
@@ -173,15 +178,18 @@ fun SubscriptionList(
             singleLine = true,
             placeholder = { Text("Filter channels") },
             leadingIcon = { Icon(Icons.Filled.FilterList, null) },
-            trailingIcon = if (filter.isNotEmpty()) ({ IconButton(onClick = { onFilter("") }) { Icon(Icons.Filled.Clear, "Clear filter") } }) else null,
+            trailingIcon = if (filter.isNotEmpty()) ({ ActionIcon(Icons.Filled.Clear, "Clear filter", { onFilter("") }) }) else null,
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Palette.Accent),
-            modifier = Modifier.padding(horizontal = dims.gutter).padding(bottom = 12.dp).fillMaxWidth().widthIn(max = 640.dp),
+            modifier = Modifier.padding(horizontal = dims.gutter).padding(bottom = 12.dp).fillMaxWidth().widthIn(max = 640.dp).tvLeavesOnUpDown(),
         )
         if (favorites.isEmpty() && others.isEmpty()) {
             Text("No channel matches \u201c$filter\u201d.", color = Palette.TextDim, modifier = Modifier.padding(horizontal = dims.gutter))
             return@Column
         }
+        val listState = rememberLazyListState()
         LazyColumn(
+            state = listState,
+            modifier = Modifier.tvBackToTop(listState),
             contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -220,14 +228,13 @@ private fun SubscriptionRow(
                 }
                 Text(line, style = MaterialTheme.typography.bodySmall, color = if (s.lastError != null) Palette.Live else Palette.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = { onFavorite(s, !s.favorite) }) {
-                Icon(
-                    if (s.favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
-                    contentDescription = if (s.favorite) "Remove from favorites" else "Add to favorites",
-                    tint = if (s.favorite) Palette.Accent else Palette.TextDim,
-                )
-            }
-            onUnsubscribe?.let { TextButton(onClick = { it(s) }) { Text("Unsubscribe", color = Palette.TextDim) } }
+            ActionIcon(
+                if (s.favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                if (s.favorite) "Remove from favorites" else "Add to favorites",
+                { onFavorite(s, !s.favorite) },
+                tint = if (s.favorite) Palette.Accent else Palette.TextDim,
+            )
+            onUnsubscribe?.let { TextButton(onClick = { it(s) }, modifier = Modifier.tvFocusRing()) { Text("Unsubscribe", color = Palette.TextDim) } }
         }
     }
 }
@@ -268,7 +275,7 @@ fun AddChannelScreen(vm: AddChannelViewModel = hiltViewModel()) {
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { vm.search() }),
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Palette.Accent),
-                modifier = Modifier.weight(1f).widthIn(max = 640.dp),
+                modifier = Modifier.weight(1f).widthIn(max = 640.dp).tvLeavesOnUpDown(),
             )
             if (!state.catalog) {
                 Spacer(Modifier.width(12.dp))

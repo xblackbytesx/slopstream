@@ -13,6 +13,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object HistoryRoute
 @Serializable data object DownloadsRoute
 @Serializable data object ExtractorLogRoute
+@Serializable data object PlaybackLogRoute
 
 /** [query] prefills the search, e.g. a channel link shared from a browser. */
 @Serializable data class AddChannelRoute(val query: String = "")

@@ -36,8 +36,8 @@ class PlayerViewModel @Inject constructor(
     savedState: SavedStateHandle,
     playback: PlaybackRepository,
     mediaSources: MediaSources,
-    watch: WatchRepository,
-    feed: FeedRepository,
+    private val watch: WatchRepository,
+    private val feed: FeedRepository,
     settings: Settings,
     sources: Sources,
     private val audio: AudioPlayback,
@@ -65,6 +65,15 @@ class PlayerViewModel @Inject constructor(
     /** The video's row in the library, when it has one: when it came out, for the Description tab. */
     private val _row = MutableStateFlow<VideoRow?>(null)
     val row: StateFlow<VideoRow?> = _row.asStateFlow()
+
+    /** Saves or unsaves the video for later; only for one in the library ([row]). */
+    fun toggleWatchLater() {
+        val r = _row.value ?: return
+        viewModelScope.launch {
+            watch.toggleWatchLater(r)
+            _row.value = feed.row(route.source, route.videoId)
+        }
+    }
 
     init {
         if (reclaimed == null) engine.load(route.source, route.videoId, startAtMs = route.startMs.takeIf { it >= 0 })

@@ -1,5 +1,6 @@
 package com.xblackbytesx.slopstream.ui.accounts
 
+import com.xblackbytesx.slopstream.ui.components.tvLeavesOnUpDown
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.ViewGroup
@@ -280,7 +281,7 @@ private fun PasteField(cookie: String, busy: Boolean, onSubmit: (String) -> Unit
             singleLine = true,
             placeholder = { Text(cookie) },
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Palette.Accent),
-            modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp),
+            modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp).tvLeavesOnUpDown(),
         )
         SecondaryButton("Sign in with it", { onSubmit(text) }, icon = Icons.Filled.ContentPaste, enabled = text.isNotBlank() && !busy)
     }

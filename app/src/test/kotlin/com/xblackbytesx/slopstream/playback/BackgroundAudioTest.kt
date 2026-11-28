@@ -67,6 +67,25 @@ class BackgroundAudioTest {
     }
 
     @Test
+    fun aNewPlayerWithoutAStopFirstAlsoKeepsTheOldInstanceOut() {
+        // start() ends the previous session itself when the player differs.
+        BackgroundAudio.start(app, player)
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        val next = ExoPlayer.Builder(app).build()
+        try {
+            drainStarts()
+            BackgroundAudio.start(app, next)
+            assertTrue(serviceStarted())
+            assertNull(BackgroundAudio.service)
+            assertTrue(!service.get().isSessionAdded(BackgroundAudio.session!!))
+        } finally {
+            BackgroundAudio.stop(app)
+            service.destroy()
+            next.release()
+        }
+    }
+
+    @Test
     fun loadingAgainOnTheSamePlayerChecksTheServiceToo() {
         BackgroundAudio.start(app, player)
         drainStarts()
@@ -75,15 +94,46 @@ class BackgroundAudioTest {
     }
 
     @Test
-    fun aRunningServiceIsNotStartedAgainButTakesTheSession() {
+    fun aServiceThatIsStillThereIsAskedToStartAgainAndTakesTheSession() {
+        // Only bound (the media controls keep it alive) after Android stopped it: no longer
+        // started, and nothing in the instance says so. A play always asks again (2026-11-11).
         BackgroundAudio.start(app, player)
         val service = Robolectric.buildService(PlaybackService::class.java).create()
         drainStarts()
         player.playWhenReady = false
         player.playWhenReady = true
-        assertTrue(!serviceStarted())
+        assertTrue(serviceStarted())
         assertTrue(service.get().isSessionAdded(BackgroundAudio.session!!))
         service.destroy()
+    }
+
+    @Test
+    fun aNewPlayerRightAfterTheOldOneStoppedStillStartsTheService() {
+        // The mini player's engine ends as another download opens: its service is told to stop
+        // but not gone yet when the new session arrives. That dying instance must never get the
+        // new session: its Media3 would ask to start itself for it, and the next instance throws
+        // that request out as stale and stops (2026-11-11, "stale start intent" in the log).
+        BackgroundAudio.start(app, player)
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        val next = ExoPlayer.Builder(app).build()
+        try {
+            BackgroundAudio.stop(app, player)
+            assertNull("forgotten once told to stop", BackgroundAudio.service)
+            drainStarts()
+            BackgroundAudio.start(app, next)
+            assertTrue(serviceStarted())
+            val session = BackgroundAudio.session!!
+            assertTrue("the dying instance never gets it", !service.get().isSessionAdded(session))
+
+            // Android did keep that instance (still bound) and starts it again: then it is live.
+            service.startCommand(0, 1)
+            assertSame(service.get(), BackgroundAudio.service)
+            assertTrue(service.get().isSessionAdded(session))
+        } finally {
+            BackgroundAudio.stop(app)
+            service.destroy()
+            next.release()
+        }
     }
 
     @Test

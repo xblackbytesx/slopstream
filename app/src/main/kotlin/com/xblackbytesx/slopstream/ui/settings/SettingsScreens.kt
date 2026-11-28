@@ -1,5 +1,8 @@
 package com.xblackbytesx.slopstream.ui.settings
 
+import com.xblackbytesx.slopstream.ui.components.tvBackToTop
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.xblackbytesx.slopstream.ui.components.tvFocusRing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -105,6 +108,7 @@ fun SettingsScreen(
     signIn: (SourceKey) -> Unit,
     connectSync: () -> Unit,
     openExtractorLog: () -> Unit,
+    openPlaybackLog: () -> Unit = {},
     vm: SettingsViewModel = hiltViewModel(),
     sync: SyncViewModel = hiltViewModel(),
 ) {
@@ -119,8 +123,10 @@ fun SettingsScreen(
     val dims = LocalDims.current
     val isTv = LocalIsTv.current
 
+    val listState = rememberLazyListState()
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().tvBackToTop(listState),
+        state = listState,
         contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -208,6 +214,7 @@ fun SettingsScreen(
             )
         }
         item { SecondaryButton("Extractor log", openExtractorLog, icon = Icons.AutoMirrored.Filled.ReceiptLong) }
+        item { SecondaryButton("Background playback log", openPlaybackLog, icon = Icons.AutoMirrored.Filled.ReceiptLong) }
 
         item { Section("About") }
         item {
@@ -231,8 +238,8 @@ fun SettingsScreen(
                         if (connected) ", on all your devices." else ".",
                 )
             },
-            confirmButton = { TextButton(onClick = { vm.signOut(key); confirmSignOut = null }) { Text("Sign out") } },
-            dismissButton = { TextButton(onClick = { confirmSignOut = null }) { Text("Cancel") } },
+            confirmButton = { TextButton(modifier = Modifier.tvFocusRing(), onClick = { vm.signOut(key); confirmSignOut = null }) { Text("Sign out") } },
+            dismissButton = { TextButton(modifier = Modifier.tvFocusRing(), onClick = { confirmSignOut = null }) { Text("Cancel") } },
             containerColor = Palette.Surface,
         )
     }
@@ -242,8 +249,8 @@ fun SettingsScreen(
             onDismissRequest = { confirmDisconnect = false },
             title = { Text("Disconnect from the sync server?") },
             text = { Text("This device stops syncing. Its library and sign-ins stay here; the server keeps its copy for your other devices.") },
-            confirmButton = { TextButton(onClick = { sync.disconnect(); confirmDisconnect = false }) { Text("Disconnect") } },
-            dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Cancel") } },
+            confirmButton = { TextButton(modifier = Modifier.tvFocusRing(), onClick = { sync.disconnect(); confirmDisconnect = false }) { Text("Disconnect") } },
+            dismissButton = { TextButton(modifier = Modifier.tvFocusRing(), onClick = { confirmDisconnect = false }) { Text("Cancel") } },
             containerColor = Palette.Surface,
         )
     }
