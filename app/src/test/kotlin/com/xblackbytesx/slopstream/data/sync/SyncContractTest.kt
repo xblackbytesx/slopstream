@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.data.sync
 
+import com.xblackbytesx.slopstream.data.remote.DeviceInfo
+import com.xblackbytesx.slopstream.data.remote.DeviceUpdate
 import com.xblackbytesx.slopstream.data.remote.ControlRequest
 import com.xblackbytesx.slopstream.data.remote.PlayState
 import com.xblackbytesx.slopstream.data.remote.ReceiveAnswer
@@ -131,6 +133,14 @@ class SyncContractTest {
         val targets = SyncJson.decodeFromString(Targets.serializer(), golden("remote_targets")).targets
         assertEquals("Living room TV", targets.single().name)
         assertFalse(targets.single().own)
+        assertTrue(targets.single().online)
+        val device = SyncJson.decodeFromString(DeviceInfo.serializer(), golden("device_info"))
+        assertTrue(device.player == true && device.name == "Living room TV" && !device.shared)
+        // What the app sends parses as the server's own example.
+        assertEquals(
+            SyncJson.decodeFromString(DeviceUpdate.serializer(), golden("device_update")),
+            SyncJson.decodeFromString(DeviceUpdate.serializer(), SyncJson.encodeToString(DeviceUpdate.serializer(), DeviceUpdate(true, "Living room TV"))),
+        )
         assertEquals(PlayState.PLAYING, targets.single().nowPlaying?.state)
         val status = SyncJson.decodeFromString(RemoteStatus.serializer(), golden("remote_status"))
         assertTrue(status.online && status.generation == 3L)

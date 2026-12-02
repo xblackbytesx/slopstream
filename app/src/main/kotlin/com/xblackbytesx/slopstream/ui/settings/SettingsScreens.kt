@@ -197,6 +197,9 @@ fun SettingsScreen(
         item { Section("Sync server") }
         syncConfig?.let { c ->
             item(key = "sync") { SyncSection(c, syncing, connectSync, sync::syncNow) { confirmDisconnect = true } }
+            if (c.connected) {
+                item(key = "player") { PlayerSettings(c, onPlayer = sync::setPlayer, onRename = sync::rename) }
+            }
         }
 
         item { Section("This device") }
@@ -313,7 +316,7 @@ private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     ListRow(onClick = { onChange(!checked) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

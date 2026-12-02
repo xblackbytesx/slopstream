@@ -40,6 +40,12 @@ with caches outside the repo and no committed `local.properties`.
   (`__Host-sp-sess`) runs it against Sauce+. Never writes.
 - `make screenshots`: phone (`w411dp-h891dp-port-xxhdpi`) and TV
   (`w960dp-h540dp-land-television-xhdpi`) renders. Look at them after UI changes.
+- `make showcase`: the README's pictures in `docs/screenshots/` (`ShowcaseTest`), from the
+  real channels in `demo/` (2026-12-02, the owner's pick; `python3 demo/fetch.py` writes the
+  committed `demo.json` and the git-ignored picture cache). Skipped without the cache, so CI
+  never needs the network. The server repo's `make screenshots` runs it and puts
+  `phone-videos.png` in its hero. The player's header and bottom controls are stateless
+  (`PlayerHeader`, `BottomControls`) so it can draw a whole player.
 - Kotlin warnings stay at zero.
 - CI (GitHub Actions, primary since 2026-10-27; it was Gitea before): `.github/workflows/ci.yml`
   runs the `make test` suites plus a debug build on every push. `release.yml` on a `vX.Y.Z`
@@ -257,6 +263,9 @@ A new service is a new JVM module implementing `ContentSource`, registered in
     the media volume (`SwipeAdjust`). Not on TV, in Shorts (the pager swipes vertically), in PiP
     or with the side panel open; the top and bottom tenth stay with the system bars. The brightness is
     reset when the player closes and reused by the next player in the same process, never saved.
+    A single tap in the middle third pauses or resumes and shows the controls (2026-12-02, the
+    user's call; same conditions minus the side panel); taps on the sides still show or hide the
+    controls, and double taps still seek.
 
 23. **Older videos on a channel page** (2026-10-28): a "Load older videos" button at the end of
     each channel tab (TV and phone alike; no scroll-velocity trick) loads the next page from
@@ -402,6 +411,19 @@ A new service is a new JVM module implementing `ContentSource`, registered in
       (the player pauses and closes once the TV has it). Then `RemoteRoute`: artwork, a seek
       bar moved on locally between reports, back/forward 10 s, play/pause, Stop. A TV that
       plays something offers its remote from the same list.
+    - **Players** (2026-12-02, the user's design; amends "TV side" and "Sender side"): which
+      devices take videos is a role per device, not `isTv`. It lives on the server
+      (`api_tokens.player`, `GET`/`PUT /api/v1/device`) and is set in Settings, Sync server
+      ("Play videos sent from other devices", plus the device's name) or on the server's
+      Devices page; either way both end up the same (`data/remote/Players`, refreshed with
+      every sync round and wake-up; a change made here while the server is away waits in
+      `SyncConfig.playerPending`). Nobody decided yet: TVs become players, phones not (once).
+      `RemoteReceiver` waits only while the app is open and this device is a player.
+      Play on (now "Play on…") shows only when there is another registered player to send to,
+      never this device: a lone TV has no button. The list shows every registered player,
+      open ones first; a closed one is greyed ("Not open"). The user chose registered over
+      open-only so the button does not come and go. A server from before players: TVs
+      receive as before and the list is the open ones.
 
 29. **Screensaver for OLED screens** (2026-11-08, the user's call). After a timeout without input
     (Settings, Screen: 1, 3 (default), 5, 10 minutes or Off), anywhere in the app, a black
@@ -530,9 +552,12 @@ A new service is a new JVM module implementing `ContentSource`, registered in
       `PrimaryButton`, `SecondaryButton`, `ActionIcon`, `ToggleChip`); everything else gets an
       accent focus tint (`LocalRippleConfiguration` on TV). Accent-filled controls get a white
       ring and no tint (`AccentFilled`), or they would wash out. Refresh is a labelled button.
-    - **The player's extras are a row of pills on TV**, under play/pause (Down): Quality,
-      Description, Comments, Channel, Watch later, Download, Play on TV. More stays on phones
-      with the same items. Channel replaces the player, which would otherwise play on unseen
+    - **The player's extras share the transport's row on TV** (2026-12-02: a second row of
+      pills pushed the seek bar too far up the picture): back, play/pause, forward and the time
+      on the left; Quality, Description, Comments, Channel, Watch later, Download, Play on TV on
+      the right as round icons that open up to show their label while focused
+      (`BottomControls`, screenshot `tv-player-controls`). The seek bar sits just above, under
+      a soft scrim. More stays on phones with the same items. Channel replaces the player, which would otherwise play on unseen
       under the channel page. Channel and Watch later need the video's row in the library and
       are off for a video sent to this TV.
     - Not built: an up-next card at the end of a video (offered, the user chose without it).
@@ -577,6 +602,10 @@ A new service is a new JVM module implementing `ContentSource`, registered in
   list's `TvBackLadder`, composed later still, wins while the list is scrolled
   (`TvRemoteTest`). Moving the rail's handler before the content silently hands Back to the
   NavHost again.
+- **The player's side panel keeps the remote on TV** (2026-12-02, found on the Shield): Up,
+  Down, Left and Right never leave it (`keepsRemoteFocus`, `PanelFocusTest`); only Back or
+  Close do. While it is open the controls stay hidden (they sit under it) and their 4 s
+  auto-hide never takes focus back to the player.
 - **New TV controls use the shared ones** (`ActionIcon`, `ToggleChip`, `PrimaryButton`,
   `SecondaryButton`) or `tvFocusRing`; a bare `IconButton` or `FilterChip` is nearly invisible
   when focused from across the room. Compose tests start in touch mode: a focus test presses a

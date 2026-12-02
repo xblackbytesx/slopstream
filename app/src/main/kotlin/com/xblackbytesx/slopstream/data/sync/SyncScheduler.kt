@@ -1,5 +1,6 @@
 package com.xblackbytesx.slopstream.data.sync
 
+import com.xblackbytesx.slopstream.data.remote.Players
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -33,6 +34,7 @@ class SyncScheduler @Inject constructor(
     private val engine: SyncEngine,
     private val accounts: Accounts,
     private val feed: FeedRepository,
+    private val players: Players,
     db: AppDatabase,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -70,9 +72,10 @@ class SyncScheduler @Inject constructor(
         }
     }
 
-    /** Also what "Sync now" in Settings calls. */
+    /** Also what "Sync now" in Settings calls. Players come along: a role changed on the website shows here. */
     suspend fun syncNow() {
         engine.sync()?.let { follow(it) }
+        players.refresh()
     }
 
     /** Feeds for channels and services that arrived from the server. */

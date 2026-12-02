@@ -1,5 +1,6 @@
 package com.xblackbytesx.slopstream.ui.settings
 
+import com.xblackbytesx.slopstream.data.remote.Players
 import com.xblackbytesx.slopstream.ui.components.tvLeavesOnUpDown
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +88,7 @@ class SyncViewModel @Inject constructor(
     private val engine: SyncEngine,
     private val scheduler: SyncScheduler,
     private val http: OkHttpClient,
+    private val players: Players,
 ) : ViewModel() {
     val config: StateFlow<SyncConfig?> = engine.config.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val syncing: StateFlow<Boolean> = engine.syncing
@@ -112,7 +114,19 @@ class SyncViewModel @Inject constructor(
     }
 
     fun disconnect() {
-        viewModelScope.launch { engine.disconnect() }
+        viewModelScope.launch {
+            engine.disconnect()
+            players.clear()
+        }
+    }
+
+    /** This device takes videos from the others (a player), or stops; synced with the server. */
+    fun setPlayer(on: Boolean) {
+        viewModelScope.launch { players.setPlayer(on) }
+    }
+
+    fun rename(name: String) {
+        viewModelScope.launch { players.rename(name) }
     }
 
     fun back() {
@@ -247,6 +261,38 @@ fun SyncSection(config: SyncConfig, syncing: Boolean, onConnect: () -> Unit, onS
         }
     }
 }
+
+/**
+ * Whether this device is a player: other devices send videos to it while Slopstream is open
+ * here (decision 28). The same switch is on the server's Devices page; either one sets it.
+ */
+@Composable
+fun PlayerSettings(config: SyncConfig, onPlayer: (Boolean) -> Unit, onRename: (String) -> Unit) {
+    var name by remember(config.deviceName) { mutableStateOf(config.namePending ?: config.deviceName) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ToggleRow(
+            "Play videos sent from other devices",
+            "Makes this device a player: your other devices (and the whole house, when it is set to Everyone on the " +
+                "server) can send it a video while Slopstream is open here. Also on the server's Devices page.",
+            config.playerPending ?: config.player ?: false,
+            onPlayer,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { if (it.length <= MAX_DEVICE_NAME) name = it },
+                singleLine = true,
+                label = { Text("This device's name") },
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Palette.Accent),
+                modifier = Modifier.weight(1f).widthIn(max = 480.dp).tvLeavesOnUpDown(),
+            )
+            SecondaryButton("Rename", { onRename(name) }, enabled = name.isNotBlank() && name.trim() != config.deviceName)
+        }
+    }
+}
+
+/** As the server allows (api_tokens.label). */
+private const val MAX_DEVICE_NAME = 60
 
 private fun ago(at: Long): String {
     val min = (System.currentTimeMillis() - at) / 60_000

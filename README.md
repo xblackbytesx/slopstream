@@ -10,6 +10,8 @@ for phones, tablets and TVs (Android 11+, including the NVIDIA Shield and Google
 [![Android 11+](https://img.shields.io/badge/Android-11%2B-3DDC84?logo=android&logoColor=white)](#install)
 [![Android TV 11+](https://img.shields.io/badge/Android%20TV-11%2B-3DDC84?logo=android&logoColor=white)](#install)
 
+![Slopstream on a TV: the newest videos from the channels you follow, one tile lit by the remote](docs/screenshots/tv-videos.png)
+
 - Only the channels you follow. No recommendations, no algorithm, no Google account.
 - YouTube, Floatplane and Sauce+, each on its own (switch between them; they never mix).
   Floatplane and Sauce+ appear only once you sign in with your own membership.
@@ -18,9 +20,11 @@ for phones, tablets and TVs (Android 11+, including the NVIDIA Shield and Google
   optional cap at 2160p, 1440p, 1080p or 720p.
 - A device check on first start measures decoders, display and connection speed.
 - Resume where you left off, watched marks, Watch later and History.
-- TV: a full D-pad player (hold left or right to seek faster) and refresh-rate matching.
-- Phone: double-tap the sides to seek, swipe the left half for brightness and the right half
-  for volume (landscape), picture-in-picture.
+- TV: made for the remote. Every screen is a press or two away on the rail, Back steps back
+  one level at a time, and focus always shows. The player's extras sit in one row under the
+  video; hold left or right to seek faster. Refresh-rate matching.
+- Phone: double-tap the sides to seek; in landscape tap the middle to pause, swipe the left
+  half for brightness and the right half for volume; picture-in-picture.
 - Every channel page can go back through the channel's whole history: "Load older videos"
   at the end of each tab fetches the next page, one press at a time.
 - Download videos (YouTube, Floatplane, Sauce+) to watch offline, in any quality your device plays, or as audio
@@ -43,6 +47,30 @@ for phones, tablets and TVs (Android 11+, including the NVIDIA Shield and Google
   phone.
 - Optional [sync server](#sync-server-optional) for one library per person across devices,
   and to send a video from your phone to the TV and use the phone as its remote.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/tv-player.png" alt="The TV player: the title on top, the seek bar and one row of controls at the bottom, Description lit"></td>
+    <td><img src="docs/screenshots/tv-description.png" alt="The creator's description beside the video on a TV"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/tv-channel.png" alt="A channel page on a TV: Videos, Shorts and Live tabs"></td>
+    <td><img src="docs/screenshots/tv-subscriptions.png" alt="Subscriptions on a TV: favorites pinned on top"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="30%"><img src="docs/screenshots/phone-videos.png" alt="Videos on a phone, newest first"></td>
+    <td width="30%"><img src="docs/screenshots/phone-subscriptions.png" alt="Subscriptions on a phone, with a filter and favorites"></td>
+    <td><img src="docs/screenshots/phone-player.png" alt="The player on a phone in landscape"></td>
+  </tr>
+</table>
+
+The pictures show real channels and their public videos, rendered by `make showcase` from
+[`demo/`](demo/). The videos and thumbnails belong to their creators.
 
 ## Install
 
@@ -75,9 +103,11 @@ every person in the house gets one library across their devices: subscriptions a
 favorites, Watch later, progress and history, and their own Floatplane and Sauce+ sign-ins
 (sign in once, on any device). The server also fetches the video lists all day, so a TV shows
 a fresh grid the moment it is switched on, and changes reach an open app within seconds.
-With a server, "Play on TV…" (in a video's menu or the player's More) sends a video to a TV
-that has Slopstream open, and the phone becomes its remote. Set a TV to Everyone on the
-server's Devices page to let the whole house send to it; each person's progress stays theirs.
+With a server, "Play on…" (in a video's menu or the player) sends a video to a player that
+has Slopstream open, and the phone becomes its remote. TVs are players from the start; any
+device can be one (Settings, Sync server, or the server's Devices page), and the button shows
+only when there is another player to send to. Set a player to Everyone on the Devices page to
+let the whole house send to it; each person's progress stays theirs.
 Connect in Settings, Sync server: the TV shows a code to type on the server's website.
 Without a server the app works on its own.
 
@@ -94,6 +124,7 @@ make install      # adb install the debug APK
 make release      # R8 release APK (signed with keystore.properties)
 make keystore     # create a release signing key once
 make screenshots  # phone and TV renders in build-output/screenshots/
+make showcase     # the README's pictures from demo/ (python3 demo/fetch.py first)
 ```
 
 Design decisions and invariants: [AGENTS.md](AGENTS.md).

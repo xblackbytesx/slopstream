@@ -33,7 +33,17 @@ data class SyncConfig(
     val adoptLocalSessions: Boolean = false,
     /** Service id to the session change the server has not heard about yet. */
     val pending: Map<String, SessionOp> = emptyMap(),
+    /** This device is a player, as the server last said (null: not decided yet). */
+    val player: Boolean? = null,
+    /** This device's name on the server. */
+    val deviceName: String = "",
+    /** A role or name set here that the server has not taken yet (sent on the next refresh). */
+    val playerPending: Boolean? = null,
+    val namePending: String? = null,
 ) {
+    /** What this device is, counting a change not sent yet. */
+    val isPlayer: Boolean get() = connected && (playerPending ?: player) == true
+
     val connected: Boolean get() = server != null
 }
 
@@ -62,6 +72,10 @@ class DataStoreSyncStore @Inject constructor(
         val lastError = stringPreferencesKey("last_error")
         val adopt = booleanPreferencesKey("adopt_local_sessions")
         val pending = stringPreferencesKey("pending_sessions")
+        val player = booleanPreferencesKey("player")
+        val deviceName = stringPreferencesKey("device_name")
+        val playerPending = booleanPreferencesKey("player_pending")
+        val namePending = stringPreferencesKey("name_pending")
     }
 
     private fun Preferences.toConfig() = SyncConfig(
@@ -76,6 +90,10 @@ class DataStoreSyncStore @Inject constructor(
             val (k, v) = it.split(':', limit = 2)
             k to (runCatching { SessionOp.valueOf(v) }.getOrNull() ?: SessionOp.PUT)
         },
+        player = this[Keys.player],
+        deviceName = this[Keys.deviceName].orEmpty(),
+        playerPending = this[Keys.playerPending],
+        namePending = this[Keys.namePending],
     )
 
     override val config: Flow<SyncConfig> = store.data.map { it.toConfig() }
@@ -94,6 +112,10 @@ class DataStoreSyncStore @Inject constructor(
             put(Keys.lastError, new.lastError)
             put(Keys.adopt, new.adoptLocalSessions)
             put(Keys.pending, new.pending.entries.joinToString(",") { "${it.key}:${it.value}" })
+            put(Keys.player, new.player)
+            put(Keys.deviceName, new.deviceName)
+            put(Keys.playerPending, new.playerPending)
+            put(Keys.namePending, new.namePending)
         }
     }
 

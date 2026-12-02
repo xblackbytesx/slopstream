@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.ui.remote
 
+import com.xblackbytesx.slopstream.data.remote.Players
+import kotlinx.coroutines.flow.combine
 import androidx.compose.runtime.getValue
 import com.xblackbytesx.slopstream.ui.components.ActionIcon
 import androidx.compose.foundation.background
@@ -55,7 +57,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * "Play on TV…" (decision 28): [startMs] null starts where this person left off; the player
+ * "Play on…" (decision 28): [startMs] null starts where this person left off; the player
  * passes its own position. [fromPlayer]: the player closes once the TV has it.
  */
 data class PlayOnRequest(val item: RemoteItem, val startMs: Long? = null, val fromPlayer: Boolean = false)
@@ -82,10 +84,15 @@ class PlayOnViewModel @Inject constructor(
     private val engine: SyncEngine,
     private val watch: WatchRepository,
     private val feed: FeedRepository,
+    players: Players,
 ) : ViewModel() {
-    /** The menus offer Play on only with a sync server. */
+    /**
+     * The menus offer Play on only with a sync server and another player to send to (never
+     * this device itself): a lone TV shows no button at all.
+     */
     val available: StateFlow<Boolean> =
-        engine.config.map { it.connected }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+        combine(engine.config, players.others) { c, others -> c.connected && others.isNotEmpty() }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val _state = MutableStateFlow(PlayOnState())
     val state: StateFlow<PlayOnState> = _state.asStateFlow()
@@ -95,7 +102,8 @@ class PlayOnViewModel @Inject constructor(
         viewModelScope.launch {
             val api = engine.remote()
             _state.value = try {
-                PlayOnState(loading = false, targets = api?.targets()?.targets.orEmpty())
+                // Open ones first: only they take a video now.
+                PlayOnState(loading = false, targets = api?.targets()?.targets.orEmpty().sortedBy { !it.online })
             } catch (e: SyncRefusedException) {
                 PlayOnState(loading = false, error = "This sync server is too old to play on a TV. Update it.")
             } catch (e: SyncException) {
@@ -131,8 +139,9 @@ class PlayOnViewModel @Inject constructor(
 }
 
 /**
- * The TVs open in Slopstream that this person may play on: their own and the shared ones. A TV
- * playing something also offers its remote.
+ * The players this person may play on: their own and the shared ones, open ones first. A closed
+ * one is listed but takes nothing until Slopstream is opened on it. A player playing something
+ * also offers its remote.
  */
 @Composable
 fun PlayOnDialog(
@@ -156,7 +165,7 @@ fun PlayOnDialog(
             when {
                 state.loading -> CircularProgressIndicator(Modifier.size(28.dp).align(Alignment.CenterHorizontally), color = Palette.Accent, strokeWidth = 3.dp)
                 state.targets.isEmpty() && state.error == null -> Text(
-                    "No TV is open in Slopstream right now. Open it on the TV, connected to the same sync server.",
+                    "No players. Make a device a player in its Settings, Sync server, or on the server's Devices page.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Palette.TextDim,
                 )
@@ -184,18 +193,21 @@ fun PlayOnDialog(
 @Composable
 private fun TargetRow(target: Target, item: RemoteItem, sending: Boolean, modifier: Modifier, onClick: () -> Unit, onRemote: () -> Unit) {
     val playing = target.nowPlaying?.takeIf { !it.state.final }
-    val missing = item.source !in target.services
+    val closed = !target.online
+    val missing = !closed && item.source !in target.services
+    val off = closed || missing
     Row(verticalAlignment = Alignment.CenterVertically) {
-        ListRow(modifier = modifier.weight(1f), onClick = if (missing) null else onClick) {
+        ListRow(modifier = modifier.weight(1f), onClick = if (off) null else onClick) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Tv, null, tint = if (missing) Palette.TextFaint else Palette.Accent, modifier = Modifier.size(22.dp))
+                Icon(Icons.Filled.Tv, null, tint = if (off) Palette.TextFaint else Palette.Accent, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(target.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val line = when {
+                        closed -> "Not open: start Slopstream on it"
                         missing -> "Not signed in to ${SourceKey.entries.firstOrNull { it.id == item.source }?.label ?: "this service"}"
                         playing != null -> "Playing: ${playing.item.title}"
-                        !target.own -> "Shared TV: your progress stays yours"
+                        !target.own -> "Shared: your progress stays yours"
                         else -> null
                     }
                     line?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis) }

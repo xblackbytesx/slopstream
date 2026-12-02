@@ -163,7 +163,7 @@ fun RemoteScreen(onBack: () -> Unit, vm: RemoteViewModel = hiltViewModel()) {
             if (state.loaded) {
                 EmptyState(
                     title = if (state.online) "Nothing playing" else "${vm.route.name} is closed",
-                    body = state.error ?: "Send a video with Play on TV… in a video's menu or the player's More.",
+                    body = state.error ?: "Send a video with Play on… in a video's menu or the player.",
                 ) { SecondaryButton("Back", onBack) }
             }
         } else {

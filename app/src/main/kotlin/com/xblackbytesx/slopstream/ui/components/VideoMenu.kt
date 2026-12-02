@@ -71,7 +71,7 @@ fun VideoMenuDialog(row: VideoRow, actions: VideoMenuActions, onDismiss: () -> U
             Spacer(Modifier.size(4.dp))
             MenuItem(Icons.Filled.PlayArrow, "Play", Modifier.focusRequester(first)) { onDismiss(); actions.play() }
             actions.playOn?.let { send ->
-                MenuItem(Icons.Filled.Cast, "Play on TV…") { onDismiss(); send() }
+                MenuItem(Icons.Filled.Cast, "Play on…") { onDismiss(); send() }
             }
             if (row.inWatchLater) {
                 MenuItem(Icons.Filled.PlaylistRemove, "Remove from Watch later") { onDismiss(); actions.toggleWatchLater() }

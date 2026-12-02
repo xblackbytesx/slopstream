@@ -96,7 +96,11 @@ data class NowPlaying(
     val guest: Boolean = false,
 )
 
-/** A TV this person may play on, open now. [own]: paired to this person. */
+/**
+ * A player this person may play on, never this device itself. [own]: paired to this person.
+ * [online]: Slopstream is open on it now; only then does it take a video (servers from before
+ * players listed only those, hence the default).
+ */
 @Serializable
 data class Target(
     val id: String,
@@ -104,7 +108,16 @@ data class Target(
     val own: Boolean,
     val services: List<String> = emptyList(),
     val nowPlaying: NowPlaying? = null,
+    val online: Boolean = true,
 )
+
+/** `GET /api/v1/device`: this device as the server knows it. [player] null: nobody decided yet. */
+@Serializable
+data class DeviceInfo(val id: String, val name: String, val player: Boolean? = null, val shared: Boolean = false)
+
+/** `PUT /api/v1/device`: what to change; null fields stay. */
+@Serializable
+data class DeviceUpdate(val player: Boolean? = null, val name: String? = null)
 
 @Serializable
 data class Targets(val targets: List<Target> = emptyList())

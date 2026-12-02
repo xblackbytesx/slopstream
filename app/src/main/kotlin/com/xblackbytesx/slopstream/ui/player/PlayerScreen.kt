@@ -1,11 +1,12 @@
 package com.xblackbytesx.slopstream.ui.player
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.PlaylistAddCheck
+import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import android.content.res.Configuration
 import android.view.ViewGroup
@@ -127,7 +128,7 @@ import kotlinx.coroutines.delay
 fun PlayerScreen(
     onBack: () -> Unit,
     enterPip: () -> Unit,
-    /** Null without a sync server: Play on TV among the extras (decision 28). */
+    /** Null without a sync server: Play on among the extras (decision 28). */
     onPlayOn: ((PlayOnRequest) -> Unit)? = null,
     /** Leaves the player for the video's channel page (source, channel id, name). */
     onChannel: ((String, String, String) -> Unit)? = null,
@@ -188,14 +189,14 @@ fun PlayerScreen(
 data class WatchLaterToggle(val saved: Boolean, val toggle: () -> Unit)
 
 /** One of the player's extras: a pill in the TV action row, an item under More on phones. */
-private data class PlayerAction(val icon: ImageVector, val label: String, val onClick: () -> Unit)
+internal data class PlayerAction(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 
 /**
  * The video surface plus everything drawn over it. Remote: OK plays/pauses, left/right seek
  * (faster the longer you hold), up/down reveal the controls, back hides them, then leaves.
- * Touch: tap toggles controls, double-tap the sides to seek; on phones in landscape, swipe up or
- * down on the left half for brightness and on the right half for volume (not in Shorts, whose
- * pager swipes vertically).
+ * Touch: tap toggles controls, double-tap the sides to seek; on phones in landscape a tap in the
+ * middle third pauses or resumes, and a swipe up or down on the left half sets brightness and
+ * on the right half volume (not in Shorts, whose pager swipes vertically).
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -216,7 +217,7 @@ fun PlayerChrome(
     published: String? = null,
     /** Non-null: Download (or cancel, remove) among the extras. */
     download: DownloadMenu? = null,
-    /** Non-null: Play on TV among the extras (decision 28). */
+    /** Non-null: Play on among the extras (decision 28). */
     onPlayOn: (() -> Unit)? = null,
     /** Non-null: go to the video's channel (the player closes). */
     onChannel: (() -> Unit)? = null,
@@ -238,6 +239,8 @@ fun PlayerChrome(
     val swipe = rememberSwipeAdjust()
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val swipeEnabled = !isTv && landscape && !portraitShorts && !inPip && panel == null
+    // Phones in landscape, like the swipes beside it: a tap in the middle pauses or resumes.
+    val tapPauses = !isTv && landscape && !portraitShorts && !inPip
     val localPlan = state.plan as? PlaybackPlan.Local
     // An audio download plays like a podcast: controls stay up, the screen may sleep, no PiP.
     val audioOnly = localPlan?.audioOnly == true
@@ -251,11 +254,11 @@ fun PlayerChrome(
         if (comments != null) add(PlayerAction(Icons.AutoMirrored.Filled.Comment, "Comments") { panel = PanelTab.COMMENTS })
         onChannel?.let { add(PlayerAction(Icons.Filled.AccountCircle, "Channel", it)) }
         watchLater?.let {
-            if (it.saved) add(PlayerAction(Icons.Filled.PlaylistAddCheck, "In Watch later", it.toggle))
+            if (it.saved) add(PlayerAction(Icons.AutoMirrored.Filled.PlaylistAddCheck, "In Watch later", it.toggle))
             else add(PlayerAction(Icons.AutoMirrored.Filled.PlaylistAdd, "Watch later", it.toggle))
         }
         download?.let { add(PlayerAction(it.icon, it.label, it.onClick)) }
-        onPlayOn?.let { add(PlayerAction(Icons.Filled.Cast, "Play on TV", it)) }
+        onPlayOn?.let { add(PlayerAction(Icons.Filled.Cast, "Play on…", it)) }
     }
     val qualityLabel = state.plan?.takeIf { it.qualityOptions.size > 1 }?.let { it.chosenQuality?.label ?: "Quality" }
     val tvActions = if (isTv) {
@@ -276,11 +279,12 @@ fun PlayerChrome(
     FrameRateEffect(enabled = isTv && matchFrameRate, fps = state.frameRate)
     PipSessionEffect(state, pip = !audioOnly)
 
-    LaunchedEffect(visible, state.playing, lastInteraction, audioOnly) {
+    LaunchedEffect(visible, state.playing, lastInteraction, audioOnly, panel) {
         if (visible && state.playing && !audioOnly) {
             delay(4_000)
             visible = false
-            runCatching { rootFocus.requestFocus() }
+            // Never out of the side panel: the remote stays there until Back closes it.
+            if (panel == null) runCatching { rootFocus.requestFocus() }
         }
     }
     LaunchedEffect(Unit) { runCatching { rootFocus.requestFocus() } }
@@ -298,9 +302,16 @@ fun PlayerChrome(
             .onFocusChanged { rootFocused = it.isFocused }
             .focusable()
             .onPreviewKeyEvent { e -> handleKey(e, rootFocused, ::togglePlay, ::seekBy, ::poke, playFocus, onPrevious, onNext) }
-            .pointerInput(Unit) {
+            .pointerInput(tapPauses) {
                 detectTapGestures(
-                    onTap = { if (visible) visible = false else poke() },
+                    onTap = { o ->
+                        when {
+                            // The middle third pauses and resumes (and shows the controls).
+                            tapPauses && o.x > size.width / 3f && o.x < size.width * 2f / 3f -> togglePlay()
+                            visible -> visible = false
+                            else -> poke()
+                        }
+                    },
                     onDoubleTap = { o ->
                         when {
                             o.x < size.width / 3f -> seekBy(-10_000)
@@ -349,7 +360,9 @@ fun PlayerChrome(
         SwipeAdjustIndicator(swipe, Modifier.align(Alignment.Center))
 
         if (!inPip) {
-            AnimatedVisibility(visible = visible || state.ended || state.error != null, enter = fadeIn(), exit = fadeOut()) {
+            // On TV the side panel covers where the controls sit; Down there must not reach them.
+            val controlsShown = (visible || state.ended || state.error != null) && !(isTv && panel != null)
+            AnimatedVisibility(visible = controlsShown, enter = fadeIn(), exit = fadeOut()) {
                 Controls(
                     engine = engine,
                     state = state,
@@ -482,7 +495,7 @@ private fun Controls(
     onPip: (() -> Unit)?,
     onInteract: () -> Unit,
     compact: Boolean,
-    /** TV: the extras as a row of pills under the transport (quality first), in place of More. */
+    /** TV: the extras (quality first), in the control row in place of Quality and More. */
     tvActions: List<PlayerAction>? = null,
 ) {
     val player = engine.player
@@ -498,76 +511,145 @@ private fun Controls(
         }
     }
     val live = (state.plan as? PlaybackPlan.Manifest)?.live == true
-    val gutter = if (LocalIsTv.current) 48.dp else 16.dp
 
     Box(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxWidth().align(Alignment.TopStart)
-                .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
-                .padding(horizontal = gutter, vertical = 20.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!LocalIsTv.current) {
-                    RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack, onInteract)
-                    Spacer(Modifier.width(12.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val meta = listOfNotNull(
-                        subtitle.takeIf { it.isNotBlank() },
-                        state.plan?.chosenQuality?.label,
-                        if (live) "LIVE" else null,
-                        (state.plan as? PlaybackPlan.Local)?.let { if (it.audioOnly) "Audio only · Downloaded" else "Downloaded" },
-                    ).joinToString(" · ")
-                    if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
-                }
+        val meta = listOfNotNull(
+            subtitle.takeIf { it.isNotBlank() },
+            state.plan?.chosenQuality?.label,
+            if (live) "LIVE" else null,
+            (state.plan as? PlaybackPlan.Local)?.let { if (it.audioOnly) "Audio only · Downloaded" else "Downloaded" },
+        ).joinToString(" · ")
+        PlayerHeader(title, meta, onBack = onBack.takeIf { !LocalIsTv.current }, onInteract, Modifier.align(Alignment.TopStart))
+
+        BottomControls(
+            position = position,
+            buffered = buffered,
+            duration = duration,
+            live = live,
+            playing = state.playing,
+            ended = state.ended,
+            compact = compact,
+            playFocus = playFocus,
+            onTogglePlay = onTogglePlay,
+            onSeek = onSeek,
+            onSeekTo = { player.seekTo(it); onInteract() },
+            onQuality = onQuality.takeIf { state.plan?.qualityOptions.orEmpty().size > 1 },
+            onMore = onMore,
+            onPip = onPip,
+            onInteract = onInteract,
+            tvActions = tvActions,
+            modifier = Modifier.align(Alignment.BottomStart),
+        )
+    }
+}
+
+/** The title over the top of the video; [onBack] (phones) adds a back button. Stateless. */
+@Composable
+internal fun PlayerHeader(title: String, meta: String, onBack: (() -> Unit)?, onInteract: () -> Unit, modifier: Modifier = Modifier) {
+    val gutter = if (LocalIsTv.current) 48.dp else 16.dp
+    Column(
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
+            .padding(horizontal = gutter, vertical = 20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) {
+                RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack, onInteract)
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)
             }
         }
+    }
+}
 
+/**
+ * Everything under the video. On TV one low row under the seek bar, so the video stays clear:
+ * back, play/pause, forward and the time on the left, the extras on the right as round icons
+ * that open up to show their label while focused. Phones keep the times under the bar and
+ * Quality, More and PiP on the right. Stateless, so the screenshot test renders it.
+ */
+@Composable
+internal fun BottomControls(
+    position: Long,
+    buffered: Long,
+    duration: Long,
+    live: Boolean,
+    playing: Boolean,
+    ended: Boolean,
+    compact: Boolean,
+    playFocus: FocusRequester,
+    onTogglePlay: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onSeekTo: (Long) -> Unit,
+    /** Null: no choice of quality (phones; TV has it among [tvActions]). */
+    onQuality: (() -> Unit)?,
+    onMore: (() -> Unit)?,
+    onPip: (() -> Unit)?,
+    onInteract: () -> Unit,
+    /** Non-null on TV: the extras, in place of Quality and More. */
+    tvActions: List<PlayerAction>?,
+    modifier: Modifier = Modifier,
+) {
+    val isTv = tvActions != null
+    val playIcon = when {
+        ended -> Icons.Filled.Replay
+        playing -> Icons.Filled.Pause
+        else -> Icons.Filled.PlayArrow
+    }
+    val transport: @Composable () -> Unit = {
+        if (!live && !compact) RoundButton(Icons.Filled.Replay10, "Back 10 seconds", { onSeek(-10_000) }, onInteract)
+        RoundButton(playIcon, if (playing) "Pause" else "Play", onTogglePlay, onInteract, Modifier.focusRequester(playFocus), large = true)
+        if (!live && !compact) RoundButton(Icons.Filled.Forward10, "Forward 10 seconds", { onSeek(10_000) }, onInteract)
+    }
+
+    if (isTv) {
         Column(
-            Modifier.fillMaxWidth().align(Alignment.BottomStart)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
-                .padding(horizontal = gutter, vertical = 20.dp),
+            modifier.fillMaxWidth()
+                // A long, soft fade: the scrim sits only behind the controls, not over the picture.
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color(0x55000000), 0.7f to Color(0xB3000000), 1f to Color(0xE6000000)))
+                .padding(start = 48.dp, end = 48.dp, top = 56.dp, bottom = 28.dp),
         ) {
-            if (!live) {
-                SeekBar(position, buffered, duration, onSeekTo = { player.seekTo(it); onInteract() }, onStep = onSeek)
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    Text(formatPosition(position), style = MaterialTheme.typography.labelMedium, color = Palette.TextDim)
-                    Spacer(Modifier.weight(1f))
-                    if (duration != C.TIME_UNSET) Text(formatPosition(duration), style = MaterialTheme.typography.labelMedium, color = Palette.TextDim)
-                }
-            }
+            if (!live) SeekBar(position, buffered, duration, onSeekTo = onSeekTo, onStep = onSeek)
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!live && !compact) RoundButton(Icons.Filled.Replay10, "Back 10 seconds", { onSeek(-10_000) }, onInteract)
-                RoundButton(
-                    when {
-                        state.ended -> Icons.Filled.Replay
-                        state.playing -> Icons.Filled.Pause
-                        else -> Icons.Filled.PlayArrow
-                    },
-                    if (state.playing) "Pause" else "Play",
-                    onTogglePlay,
-                    onInteract,
-                    Modifier.focusRequester(playFocus),
-                    large = true,
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                transport()
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (live) "LIVE" else formatPosition(position) + if (duration != C.TIME_UNSET) "  /  " + formatPosition(duration) else "",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (live) Palette.Live else Palette.TextDim,
+                    maxLines = 1,
                 )
-                if (!live && !compact) RoundButton(Icons.Filled.Forward10, "Forward 10 seconds", { onSeek(10_000) }, onInteract)
                 Spacer(Modifier.weight(1f))
-                if (tvActions == null && state.plan?.qualityOptions.orEmpty().size > 1) {
-                    RoundButton(Icons.Filled.HighQuality, "Quality", onQuality, onInteract)
-                }
-                onMore?.let { RoundButton(Icons.Filled.MoreVert, "More", it, onInteract) }
-                onPip?.let { RoundButton(Icons.Filled.PictureInPictureAlt, "Picture in picture", it, onInteract) }
+                tvActions.forEach { a -> ExpandingAction(a.icon, a.label, a.onClick, onInteract) }
             }
-            if (!tvActions.isNullOrEmpty()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 14.dp).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    tvActions.forEach { a -> ActionPill(a.icon, a.label, a.onClick, onInteract) }
-                }
+        }
+        return
+    }
+
+    Column(
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+    ) {
+        if (!live) {
+            SeekBar(position, buffered, duration, onSeekTo = onSeekTo, onStep = onSeek)
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                Text(formatPosition(position), style = MaterialTheme.typography.labelMedium, color = Palette.TextDim)
+                Spacer(Modifier.weight(1f))
+                if (duration != C.TIME_UNSET) Text(formatPosition(duration), style = MaterialTheme.typography.labelMedium, color = Palette.TextDim)
             }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            transport()
+            Spacer(Modifier.weight(1f))
+            onQuality?.let { RoundButton(Icons.Filled.HighQuality, "Quality", it, onInteract) }
+            onMore?.let { RoundButton(Icons.Filled.MoreVert, "More", it, onInteract) }
+            onPip?.let { RoundButton(Icons.Filled.PictureInPictureAlt, "Picture in picture", it, onInteract) }
         }
     }
 }
@@ -597,25 +679,32 @@ private fun RoundButton(
     }
 }
 
-/** A labelled control for the TV action row; lights up like [RoundButton] when focused. */
+/**
+ * One of the TV player's extras: a round icon like the transport's, that opens up to show its
+ * label while focused (so the row stays short and the remote still says what it will do).
+ */
 @Composable
-private fun ActionPill(icon: ImageVector, label: String, onClick: () -> Unit, onInteract: () -> Unit) {
+private fun ExpandingAction(icon: ImageVector, label: String, onClick: () -> Unit, onInteract: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     LaunchedEffect(focused) { if (focused) onInteract() }
+    val tint = if (focused) Palette.OnAccent else Color.White
     Row(
         Modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .height(44.dp)
+            .clip(RoundedCornerShape(22.dp))
             .background(if (focused) Palette.Accent else Color(0x33FFFFFF))
             .clickable(interactionSource = interaction, indication = null) { onClick(); onInteract() }
-            .padding(horizontal = 16.dp),
+            .animateContentSize()
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val tint = if (focused) Palette.OnAccent else Color.White
-        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = tint, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Icon(icon, label, tint = tint, modifier = Modifier.size(24.dp))
+        if (focused) {
+            Spacer(Modifier.width(8.dp))
+            Text(label, color = tint, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Spacer(Modifier.width(6.dp))
+        }
     }
 }
 

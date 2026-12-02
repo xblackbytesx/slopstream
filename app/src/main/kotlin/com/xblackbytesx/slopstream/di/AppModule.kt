@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.di
 
+import javax.inject.Named
+import com.xblackbytesx.slopstream.device.DeviceCheck
 import android.content.Context
 import androidx.room.Room
 import com.xblackbytesx.slopstream.core.ContentSource
@@ -86,6 +88,11 @@ object AppModule {
     @Provides
     @ElementsIntoSet
     fun floatplaneSources(sites: FloatplaneSites): Set<ContentSource> = sites.all.toSet()
+
+    /** A TV: the default role for a new player (data/remote/Players), and the TV-only screens. */
+    @Provides
+    @Named("isTv")
+    fun isTv(@ApplicationContext context: Context): Boolean = DeviceCheck.isTv(context)
 
     @Provides
     @Singleton

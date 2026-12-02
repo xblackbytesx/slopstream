@@ -1,6 +1,8 @@
 package com.xblackbytesx.slopstream.data.sync
 
 import com.xblackbytesx.slopstream.data.remote.ControlRequest
+import com.xblackbytesx.slopstream.data.remote.DeviceInfo
+import com.xblackbytesx.slopstream.data.remote.DeviceUpdate
 import com.xblackbytesx.slopstream.data.remote.ReceiveAnswer
 import com.xblackbytesx.slopstream.data.remote.ReceiveRequest
 import com.xblackbytesx.slopstream.data.remote.RemoteStatus
@@ -55,6 +57,10 @@ interface RemoteApi {
     suspend fun offline()
     suspend fun report(report: StateReport)
     suspend fun targets(): Targets
+
+    /** This device's role and name on the server; [updateDevice] changes them (players). */
+    suspend fun device(): DeviceInfo
+    suspend fun updateDevice(update: DeviceUpdate): DeviceInfo
     suspend fun send(target: String, request: SendRequest): SendAnswer
     suspend fun control(target: String, request: ControlRequest)
 
@@ -107,6 +113,11 @@ class SyncClient(private val http: OkHttpClient, private val base: HttpUrl, priv
     }
 
     override suspend fun targets(): Targets = call("GET", "remote/targets", null, Targets.serializer())
+
+    override suspend fun device(): DeviceInfo = call("GET", "device", null, DeviceInfo.serializer())
+
+    override suspend fun updateDevice(update: DeviceUpdate): DeviceInfo =
+        call("PUT", "device", body(DeviceUpdate.serializer(), update), DeviceInfo.serializer())
 
     override suspend fun send(target: String, request: SendRequest): SendAnswer =
         call("POST", "remote/$target/play", body(SendRequest.serializer(), request), SendAnswer.serializer())

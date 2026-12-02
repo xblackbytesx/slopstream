@@ -1,5 +1,8 @@
 package com.xblackbytesx.slopstream.ui.player
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.runtime.getValue
 import com.xblackbytesx.slopstream.ui.components.ActionIcon
 import androidx.compose.foundation.background
@@ -115,6 +118,7 @@ fun VideoPanelContent(
 
     Column(
         modifier
+            .then(if (isTv) Modifier.keepsRemoteFocus() else Modifier)
             .then(if (isTv) Modifier.fillMaxHeight().width(460.dp) else Modifier.fillMaxWidth().fillMaxHeight(0.6f))
             .background(Palette.Surface.copy(alpha = 0.96f), RoundedCornerShape(if (isTv) 0.dp else 16.dp))
             .padding(horizontal = 20.dp, vertical = 16.dp),
@@ -134,6 +138,18 @@ fun VideoPanelContent(
         }
     }
 }
+
+/** Directions a remote moves focus in; only these are held in the panel. */
+private val REMOTE_MOVES = setOf(FocusDirection.Up, FocusDirection.Down, FocusDirection.Left, FocusDirection.Right)
+
+/**
+ * On TV the panel keeps the remote: Up, Down, Left and Right never move focus out of it (at
+ * the end of a list they do nothing), so only Back or Close leave it. Requests from code (the
+ * player taking focus back once the panel shuts) still pass.
+ */
+internal fun Modifier.keepsRemoteFocus(): Modifier = this
+    .focusProperties { onExit = { if (requestedFocusDirection in REMOTE_MOVES) cancelFocusChange() } }
+    .focusGroup()
 
 @Composable
 private fun TabChip(label: String, selected: Boolean, onClick: () -> Unit) {

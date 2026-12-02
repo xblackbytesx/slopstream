@@ -29,6 +29,9 @@ services:
   screenshots:
     <<: *gradle
     command: ["bash", "docker/run-gradle.sh", ":app:testDebugUnitTest", "--tests", "*ScreenshotTest*", "--rerun-tasks", "-PscreenshotsDir=/src/slopstream/build-output/screenshots"]
+  showcase:
+    <<: *gradle
+    command: ["bash", "docker/run-gradle.sh", ":app:testDebugUnitTest", "--tests", "*ShowcaseTest*", "--rerun-tasks", "-PscreenshotsDir=/src/slopstream/docs/screenshots"]
   lint:
     <<: *gradle
     command: ["bash", "docker/run-gradle.sh", ":app:lintDebug"]

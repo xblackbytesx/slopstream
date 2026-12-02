@@ -1,5 +1,24 @@
 package com.xblackbytesx.slopstream
 
+import com.xblackbytesx.slopstream.ui.player.BottomControls
+import com.xblackbytesx.slopstream.ui.player.PlayerAction
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.InputMode
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.requestFocus
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -398,4 +417,40 @@ class ScreenshotTest {
 
     @Test @Config(qualifiers = PHONE)
     fun phoneDescription() = shot("phone-description", isTv = false) { DescriptionPanel(isTv = false, withComments = false) }
+
+    /** The TV player's controls over a stand-in picture, the remote on Comments. */
+    @Test @Config(qualifiers = TV)
+    fun tvPlayerControls() {
+        val noop = {}
+        val actions = listOf(
+            PlayerAction(Icons.Filled.HighQuality, "Quality · 2160p", noop),
+            PlayerAction(Icons.Filled.Description, "Description", noop),
+            PlayerAction(Icons.AutoMirrored.Filled.Comment, "Comments", noop),
+            PlayerAction(Icons.Filled.AccountCircle, "Channel", noop),
+            PlayerAction(Icons.AutoMirrored.Filled.PlaylistAdd, "Watch later", noop),
+            PlayerAction(Icons.Filled.Download, "Download", noop),
+            PlayerAction(Icons.Filled.Cast, "Play on…", noop),
+        )
+        rule.setContent {
+            SlopstreamTheme(isTv = true) {
+                val input = LocalInputModeManager.current
+                SideEffect { input.requestInputMode(InputMode.Keyboard) }
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.linearGradient(listOf(Color(0xFF3B6E8F), Color(0xFF8F6A3B), Color(0xFF2E4A2E))),
+                    ),
+                ) {
+                    BottomControls(
+                        position = 754_000, buffered = 1_020_000, duration = 2_710_000, live = false,
+                        playing = true, ended = false, compact = false, playFocus = remember { FocusRequester() },
+                        onTogglePlay = noop, onSeek = {}, onSeekTo = {}, onQuality = null, onMore = null, onPip = null,
+                        onInteract = noop, tvActions = actions, modifier = Modifier.align(Alignment.BottomStart),
+                    )
+                }
+            }
+        }
+        rule.onNodeWithContentDescription("Comments").requestFocus()
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage(File(outDir, "tv-player-controls.png").path)
+    }
 }

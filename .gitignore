@@ -81,6 +81,11 @@ Thumbs.db
 *~
 *.swp
 
+# --- Demo pictures ---
+# Thumbnails and channel pictures belong to their creators: cached for the
+# README's screenshots (demo/fetch.py), never committed on their own.
+demo/.cache/
+
 # --- Misc ---
 *.hprof
 *.log
