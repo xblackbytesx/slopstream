@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.ui.settings
 
+import com.xblackbytesx.slopstream.ui.components.listEnd
+
 import com.xblackbytesx.slopstream.data.remote.Players
 import com.xblackbytesx.slopstream.ui.components.tvLeavesOnUpDown
 import android.os.Build
@@ -342,7 +344,7 @@ fun ConnectContent(
 ) {
     val isTv = LocalIsTv.current
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp).padding(bottom = listEnd(0.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {

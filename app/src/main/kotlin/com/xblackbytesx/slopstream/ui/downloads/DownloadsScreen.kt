@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.ui.downloads
 
+import com.xblackbytesx.slopstream.ui.components.listEnd
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.xblackbytesx.slopstream.ui.components.tvBackToTop
@@ -104,7 +106,7 @@ fun DownloadsScreen(play: (DownloadEntity) -> Unit, vm: DownloadsViewModel = hil
         LazyColumn(
             state = listState,
             modifier = Modifier.tvBackToTop(listState),
-            contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = 32.dp),
+            contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = listEnd()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(summary.items, key = { Downloads.key(it.row.source, it.row.remoteId) }) { item ->

@@ -4,14 +4,17 @@
 #   make smoke        live checks against YouTube (network): feeds, Shorts split, stream plan
 #   make smoke-floatplane  read-only report from your Floatplane account (FP_CLIENT_ID,
 #                     FP_BEARER, FP_SESSION, or SP_SESSION for Sauce+; see FloatplaneSmokeTest)
-#   make build        debug APK -> build-output/slopstream-debug.apk
-#   make release      R8-shrunk release APK (signed when keystore.properties exists)
+#   make release      the APK to use: optimized, signed with your release key
+#                     -> build-output/slopstream-release.apk (run make keystore once first)
+#   make build        debug APK for development only (slow: debuggable, no R8)
+#                     -> build-output/slopstream-debug.apk, id com.xblackbytesx.slopstream.debug
 #   make lint         Android lint
 #   make screenshots  render the main screens (phone + TV) -> build-output/screenshots/
 #   make showcase     the README's pictures from the demo channels -> docs/screenshots/
 #                     (run `python3 demo/fetch.py` once first; see demo/README.md)
-#   make keystore     create the release signing key (once)
-#   make install      adb install the debug APK
+#   make keystore     create the release signing key and keystore.properties (once); with
+#                     a key already in keystore/, asks its password and writes keystore.properties
+#   make install      adb install the release APK
 
 COMPOSE = docker compose -f docker/docker-compose.yml
 
@@ -46,4 +49,5 @@ keystore:
 	$(COMPOSE) run --rm --build keystore
 
 install:
-	adb install -r build-output/slopstream-debug.apk
+	@[ -f build-output/slopstream-release.apk ] || { echo "no signed build-output/slopstream-release.apk: run make keystore (once), then make release"; exit 1; }
+	adb install -r build-output/slopstream-release.apk

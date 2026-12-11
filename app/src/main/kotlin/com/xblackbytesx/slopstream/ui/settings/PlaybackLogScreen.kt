@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.ui.settings
 
+import com.xblackbytesx.slopstream.ui.components.listEnd
+
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,7 +36,7 @@ fun PlaybackLogScreen() {
     val dims = LocalDims.current
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = 40.dp),
+        contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = listEnd(40.dp)),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         item { ScreenHeader("Background playback log", modifier = Modifier.padding(start = 0.dp)) }

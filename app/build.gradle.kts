@@ -26,14 +26,21 @@ val hasReleaseSigning = releaseStoreFile != null && releaseStorePassword != null
 android {
     namespace = "com.xblackbytesx.slopstream"
     compileSdk = 37
+    // The build tools the Docker image and CI install; without this AGP asks
+    // for its own default (36) and Docker downloads it on every run.
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         applicationId = "com.xblackbytesx.slopstream"
         // Android 11: the NVIDIA Shield's current SHIELD Experience. Everything newer is fine.
         minSdk = 30
         targetSdk = 37
-        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
-        versionName = (project.findProperty("appVersionName") as String?) ?: "0.1.0"
+        // CI passes both from the tag; the defaults follow the same scheme
+        // (major * 1000000 + minor * 1000 + patch) and name the next release, so a
+        // local `make release` installs over the last GitHub release (Android refuses
+        // a lower versionCode). Raise them after each release tag.
+        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 12000
+        versionName = (project.findProperty("appVersionName") as String?) ?: "0.12.0"
     }
 
     signingConfigs {
@@ -88,6 +95,13 @@ android {
             // Rhino and protobuf ship duplicate licence and module metadata files.
             excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.kotlin_module")
         }
+    }
+
+    // No Google-encrypted dependency report in the APK: it means nothing to
+    // users, and F-Droid and IzzyOnDroid reject it (decision 35).
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 
     testOptions {

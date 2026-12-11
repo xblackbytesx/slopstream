@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.ui.remote
 
+import com.xblackbytesx.slopstream.ui.components.listEnd
+
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -185,7 +187,7 @@ private fun NowPlayingPanel(state: RemoteUiState, now: NowPlaying, control: (Rem
     val position = state.positionAt(tick)
     var dragging by remember { mutableStateOf<Float?>(null) }
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = dims.gutter).widthIn(max = 640.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = dims.gutter).padding(bottom = listEnd()).widthIn(max = 640.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         now.item.thumbnailUrl?.let { url ->

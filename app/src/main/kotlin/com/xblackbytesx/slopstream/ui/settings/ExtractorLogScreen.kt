@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.ui.settings
 
+import com.xblackbytesx.slopstream.ui.components.listEnd
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -58,7 +60,7 @@ fun ExtractorLogContent(reports: List<ResolveReport>, onClear: () -> Unit) {
     val dims = LocalDims.current
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = 40.dp),
+        contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = listEnd(40.dp)),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { ScreenHeader("Extractor log", modifier = Modifier.padding(start = 0.dp)) }

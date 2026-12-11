@@ -22,7 +22,9 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
 import com.xblackbytesx.slopstream.data.db.VideoRow
+import com.xblackbytesx.slopstream.data.VideoLayout
 import com.xblackbytesx.slopstream.ui.theme.LocalDims
+import com.xblackbytesx.slopstream.ui.theme.LocalIsTv
 
 /** What a tile can do; screens implement it, tests and previews fake it. */
 interface VideoActions {
@@ -57,6 +59,8 @@ fun VideoGrid(
     header: (@Composable () -> Unit)? = null,
     /** Full width under the last tile (a channel page's "Load older"). */
     footer: (@Composable () -> Unit)? = null,
+    /** Phones' choice for landscape tiles (decision 36); Shorts and TVs ignore it. */
+    layout: VideoLayout = VideoLayout.LARGE,
 ) {
     val dims = LocalDims.current
     val restore = remember { FocusRequester() }
@@ -76,20 +80,32 @@ fun VideoGrid(
         if (restore.focusWhenAttached(RESTORE_FRAMES)) pending = false
     }
 
+    val shape = if (portrait || LocalIsTv.current) VideoLayout.LARGE else layout
+    val spacing = if (shape == VideoLayout.LARGE) dims.gridSpacing else 12.dp
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(if (portrait) dims.shortTileMinWidth else dims.tileMinWidth),
+        columns = GridCells.Adaptive(
+            when {
+                portrait -> dims.shortTileMinWidth
+                shape == VideoLayout.GRID -> 150.dp
+                // A row needs about this much to keep three lines of title beside the picture.
+                shape == VideoLayout.LIST -> 340.dp
+                else -> dims.tileMinWidth
+            },
+        ),
         state = state,
         // Back on a TV: scrolled down, to the first tile; at the top, onto the rail.
         modifier = modifier.fillMaxSize().tvBackToTop(state),
-        contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, top = 8.dp, bottom = 32.dp),
-        horizontalArrangement = Arrangement.spacedBy(dims.gridSpacing),
-        verticalArrangement = Arrangement.spacedBy(dims.gridSpacing + 4.dp),
+        contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, top = 8.dp, bottom = listEnd()),
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        verticalArrangement = Arrangement.spacedBy(if (shape == VideoLayout.LIST) 14.dp else spacing + 4.dp),
     ) {
         if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
         items(count = items.itemCount, key = items.itemKey { it.tileKey() }) { i ->
             val row = items[i]
             if (row == null) {
                 Box(Modifier)
+            } else if (shape == VideoLayout.LIST) {
+                VideoListItem(row, onClick = { actions.play(row) }, onMenu = { actions.menu(row) }, showChannel = showChannel)
             } else {
                 VideoTile(
                     row = row,
@@ -99,6 +115,7 @@ fun VideoGrid(
                     portrait = portrait,
                     showChannel = showChannel,
                     onFocusSettled = { actions.prefetch(row) },
+                    compact = shape == VideoLayout.GRID,
                 )
             }
         }

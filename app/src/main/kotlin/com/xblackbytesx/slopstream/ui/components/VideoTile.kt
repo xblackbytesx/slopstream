@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -72,10 +75,12 @@ fun VideoTile(
     portrait: Boolean = false,
     showChannel: Boolean = true,
     onFocusSettled: () -> Unit = {},
+    /** Two to a row on a phone (decision 36): smaller type and corners. */
+    compact: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(LocalDims.current.corner)
+    val shape = RoundedCornerShape(if (compact) 10.dp else LocalDims.current.corner)
     LaunchedEffect(focused) {
         if (focused) {
             delay(400)
@@ -90,40 +95,16 @@ fun VideoTile(
                 if (e.type == KeyEventType.KeyUp && e.key == Key.Menu) { onMenu(); true } else false
             },
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(if (portrait) 9f / 16f else 16f / 9f)
-                .focusLift(interaction, shape)
-                .clip(shape)
-                .background(Palette.SurfaceHigh),
-        ) {
-            Thumbnail(row)
-            val watched = row.watched == true
-            if (watched) Box(Modifier.fillMaxSize().background(Color(0x99000000)))
-            Badges(row)
-            val progress = row.progress()
-            if (!watched && progress > 0f) ProgressLine(progress, Modifier.align(Alignment.BottomStart))
-            if (watched) {
-                Icon(
-                    Icons.Filled.CheckCircle, contentDescription = "Watched", tint = Palette.Accent,
-                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(20.dp),
-                )
-            }
-            val download = LocalDownloadStates.current[Downloads.key(row.source, row.remoteId)]
-            Row(Modifier.align(Alignment.TopEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                when (download) {
-                    DownloadState.DONE -> CornerIcon(Icons.Filled.DownloadDone, "Downloaded", Palette.Accent)
-                    DownloadState.QUEUED, DownloadState.RUNNING -> CornerIcon(Icons.Filled.Download, "Downloading", Color.White)
-                    else -> Unit
-                }
-                if (row.inWatchLater) CornerIcon(Icons.Filled.WatchLater, "In Watch later", Color.White)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
+        TileThumbnail(
+            row,
+            Modifier.fillMaxWidth().aspectRatio(if (portrait) 9f / 16f else 16f / 9f).focusLift(interaction, shape),
+            shape,
+            inset = if (compact) 6.dp else 8.dp,
+        )
+        Spacer(Modifier.height(if (compact) 6.dp else 8.dp))
         Text(
             row.title,
-            style = MaterialTheme.typography.titleSmall,
+            style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
             color = if (row.watched == true) Palette.TextDim else Palette.Text,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -142,6 +123,79 @@ fun VideoTile(
     }
 }
 
+/**
+ * One video as a row (decision 36, the phone's List layout): the thumbnail on the left, title,
+ * channel and age beside it. The same marks on the thumbnail as a tile; long press for the menu.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun VideoListItem(
+    row: VideoRow,
+    onClick: () -> Unit,
+    onMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+    showChannel: Boolean = true,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(8.dp)
+    val watched = row.watched == true
+    Row(
+        modifier
+            .fillMaxWidth()
+            .combinedClickable(interactionSource = interaction, indication = null, onClick = onClick, onLongClick = onMenu),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TileThumbnail(row, Modifier.width(164.dp).aspectRatio(16f / 9f).focusLift(interaction, shape), shape, inset = 4.dp, small = true)
+        Column(Modifier.weight(1f).padding(top = 1.dp)) {
+            Text(
+                row.title,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (watched) Palette.TextDim else Palette.Text,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            if (showChannel) {
+                Text(row.channelName, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            relativeTime(row.publishedAt, approximate = row.dateApproximate).takeUnless { row.dateUnknown }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.TextFaint, maxLines = 1)
+            }
+        }
+    }
+}
+
+/**
+ * The thumbnail with what is known about the video drawn on it: length or LIVE, how far you
+ * got, watched, downloaded, in Watch later. [inset] is the marks' distance from the edges.
+ */
+@Composable
+private fun TileThumbnail(row: VideoRow, modifier: Modifier, shape: Shape, inset: Dp, small: Boolean = false) {
+    Box(modifier.clip(shape).background(Palette.SurfaceHigh)) {
+        Thumbnail(row)
+        val watched = row.watched == true
+        if (watched) Box(Modifier.fillMaxSize().background(Color(0x99000000)))
+        Badges(row, inset)
+        val progress = row.progress()
+        if (!watched && progress > 0f) ProgressLine(progress, Modifier.align(Alignment.BottomStart))
+        if (watched) {
+            Icon(
+                Icons.Filled.CheckCircle, contentDescription = "Watched", tint = Palette.Accent,
+                modifier = Modifier.align(Alignment.TopStart).padding(inset).size(if (small) 16.dp else 20.dp),
+            )
+        }
+        val download = LocalDownloadStates.current[Downloads.key(row.source, row.remoteId)]
+        Row(Modifier.align(Alignment.TopEnd).padding(inset), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            when (download) {
+                DownloadState.DONE -> CornerIcon(Icons.Filled.DownloadDone, "Downloaded", Palette.Accent)
+                DownloadState.QUEUED, DownloadState.RUNNING -> CornerIcon(Icons.Filled.Download, "Downloading", Color.White)
+                else -> Unit
+            }
+            if (row.inWatchLater) CornerIcon(Icons.Filled.WatchLater, "In Watch later", Color.White)
+        }
+    }
+}
+
 @Composable
 private fun Thumbnail(row: VideoRow) {
     // hq720/oar2 are missing on some uploads; hqdefault always exists (4:3, cropped to fit).
@@ -157,7 +211,7 @@ private fun Thumbnail(row: VideoRow) {
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.Badges(row: VideoRow) {
+private fun androidx.compose.foundation.layout.BoxScope.Badges(row: VideoRow, inset: Dp) {
     val kind = runCatching { VideoKind.valueOf(row.kind) }.getOrDefault(VideoKind.VIDEO)
     val label: String?
     val color: Color
@@ -173,7 +227,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Badges(row: VideoRow) {
             color = Color.White,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(8.dp)
+                .padding(inset)
                 .background(color, RoundedCornerShape(4.dp))
                 .padding(horizontal = 5.dp, vertical = 2.dp),
         )

@@ -12,11 +12,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      # Keep in lockstep with docker/Dockerfile. AGP also wants build-tools 36.
+      # Keep in lockstep with docker/Dockerfile and app/build.gradle.kts (buildToolsVersion).
       CMDLINE_TOOLS_VERSION: "16111833"
       ANDROID_PLATFORM: android-37.0
       BUILD_TOOLS_VERSION: "37.0.0"
-      AGP_BUILD_TOOLS_VERSION: "36.0.0"
       GRADLE_VERSION: "9.8.0"
       ANDROID_HOME: /opt/android-sdk
       # Hosted runners preset ANDROID_SDK_ROOT to their own SDK; AGP fails when the two differ.
@@ -54,7 +53,7 @@ jobs:
           # pipefail would count as a failure: here only sdkmanager's own status counts.
           set +o pipefail
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platform-tools" "platforms;${ANDROID_PLATFORM}" "build-tools;${BUILD_TOOLS_VERSION}" "build-tools;${AGP_BUILD_TOOLS_VERSION}" > /dev/null
+            "platform-tools" "platforms;${ANDROID_PLATFORM}" "build-tools;${BUILD_TOOLS_VERSION}" > /dev/null
           set -o pipefail
           if [ ! -d "/opt/gradle/gradle-${GRADLE_VERSION}" ]; then
             curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o /tmp/gradle.zip

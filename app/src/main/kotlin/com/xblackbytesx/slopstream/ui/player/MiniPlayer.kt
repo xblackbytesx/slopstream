@@ -40,7 +40,9 @@ import coil3.compose.AsyncImage
 import com.xblackbytesx.slopstream.core.playback.PlaybackPlan
 import com.xblackbytesx.slopstream.playback.AudioPlayback
 import com.xblackbytesx.slopstream.playback.PlayerEngine
+import com.xblackbytesx.slopstream.ui.theme.LocalIsTv
 import com.xblackbytesx.slopstream.ui.theme.Palette
+import androidx.compose.ui.graphics.Color
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import java.io.File
@@ -72,8 +74,23 @@ fun MiniPlayer(engine: PlayerEngine, onOpen: (source: String, videoId: String, t
             delay(500)
         }
     }
-    Column(Modifier.fillMaxWidth().background(Palette.SurfaceHigh)) {
-        LinearProgressIndicator(progress = { progress }, color = Palette.Accent, trackColor = Palette.Surface, modifier = Modifier.fillMaxWidth().height(2.dp))
+    // Phones: a rounded card floating in the dock, its progress along its foot (decision 36).
+    // TV: the full-width bar under the screens, as before.
+    val isTv = LocalIsTv.current
+    val bar: @Composable () -> Unit = {
+        LinearProgressIndicator(
+            progress = { progress }, color = Palette.Accent, trackColor = if (isTv) Palette.Surface else Color.White.copy(alpha = 0.12f),
+            drawStopIndicator = {}, gapSize = 0.dp,
+            modifier = Modifier.fillMaxWidth().height(2.dp),
+        )
+    }
+    val frame = if (isTv) {
+        Modifier.fillMaxWidth().background(Palette.SurfaceHigh)
+    } else {
+        Modifier.padding(horizontal = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.SurfaceHigh.copy(alpha = 0.97f))
+    }
+    Column(frame) {
+        if (isTv) bar()
         Row(
             Modifier.fillMaxWidth().clickable { onOpen(source, videoId, plan.title, plan.channelName) }.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -105,5 +122,6 @@ fun MiniPlayer(engine: PlayerEngine, onOpen: (source: String, videoId: String, t
             )
             ActionIcon(Icons.Filled.Close, "Stop and close", onClose)
         }
+        if (!isTv) bar()
     }
 }

@@ -59,6 +59,7 @@ import com.xblackbytesx.slopstream.core.playback.VideoCodec
 import com.xblackbytesx.slopstream.data.Account
 import com.xblackbytesx.slopstream.data.AccountStatus
 import com.xblackbytesx.slopstream.data.ServiceState
+import com.xblackbytesx.slopstream.data.VideoLayout
 import com.xblackbytesx.slopstream.data.db.SubscriptionEntity
 import com.xblackbytesx.slopstream.data.db.VideoRow
 import com.xblackbytesx.slopstream.ui.components.ScreenHeader
@@ -118,22 +119,22 @@ class ScreenshotTest {
     }
 
     @OptIn(ExperimentalCoilApi::class)
-    private fun shot(name: String, isTv: Boolean, content: @Composable () -> Unit) {
+    private fun shot(name: String, isTv: Boolean, black: Boolean = false, content: @Composable () -> Unit) {
         rule.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true, LocalAsyncImagePreviewHandler provides thumbs) {
-                SlopstreamTheme(isTv = isTv) { content() }
+                SlopstreamTheme(isTv = isTv, black = black) { content() }
             }
         }
         rule.onRoot().captureRoboImage(File(outDir, "$name.png").path)
     }
 
     @Composable
-    private fun FeedScreen(title: String, rows: List<VideoRow>, tab: Int, portrait: Boolean = false) {
+    private fun FeedScreen(title: String, rows: List<VideoRow>, tab: Int, portrait: Boolean = false, layout: VideoLayout = VideoLayout.LARGE) {
         val items = flowOf(PagingData.from(rows)).collectAsLazyPagingItems()
         AppChrome(current = tab, onSelect = {}) { modifier ->
             Column(modifier) {
                 ScreenHeader(title, status = "Updated 4 min ago")
-                VideoGrid(items, noop, portrait = portrait)
+                VideoGrid(items, noop, portrait = portrait, layout = layout)
             }
         }
     }
@@ -200,6 +201,19 @@ class ScreenshotTest {
 
     @Test @Config(qualifiers = PHONE)
     fun phoneVideos() = shot("phone-videos", isTv = false) { FeedScreen("Videos", sampleRows, tab = 1) }
+
+    @Test @Config(qualifiers = PHONE)
+    fun phoneVideosGrid() = shot("phone-videos-grid", isTv = false) { FeedScreen("Videos", sampleRows, tab = 1, layout = VideoLayout.GRID) }
+
+    @Test @Config(qualifiers = PHONE)
+    fun phoneVideosList() = shot("phone-videos-list", isTv = false) { FeedScreen("Videos", sampleRows, tab = 1, layout = VideoLayout.LIST) }
+
+    @Test @Config(qualifiers = PHONE)
+    fun phoneVideosBlack() = shot("phone-videos-black", isTv = false, black = true) { FeedScreen("Videos", sampleRows, tab = 1, layout = VideoLayout.GRID) }
+
+    /** The layout is a phone's choice: a TV keeps its grid whatever is set. */
+    @Test @Config(qualifiers = TV)
+    fun tvVideosIgnoresLayout() = shot("tv-videos-black", isTv = true, black = true) { FeedScreen("Videos", sampleRows, tab = 1, layout = VideoLayout.LIST) }
 
     @Test @Config(qualifiers = PHONE)
     fun phoneShorts() = shot("phone-shorts", isTv = false) { FeedScreen("Shorts", sampleShorts, tab = 2, portrait = true) }

@@ -18,6 +18,7 @@ import com.xblackbytesx.slopstream.data.ServiceState
 import com.xblackbytesx.slopstream.data.Services
 import com.xblackbytesx.slopstream.data.Settings
 import com.xblackbytesx.slopstream.data.Sources
+import com.xblackbytesx.slopstream.data.VideoLayout
 import com.xblackbytesx.slopstream.data.SubscriptionRepository
 import com.xblackbytesx.slopstream.data.WatchRepository
 import com.xblackbytesx.slopstream.data.db.VideoRow
@@ -192,4 +193,19 @@ enum class ChannelTab(val label: String, val kinds: List<VideoKind>) {
 
     /** What "Load older" pages through on this tab. */
     val archiveKind: VideoKind get() = kinds.first()
+}
+
+/** The phone's video layout (decision 36), shared by every list screen and Settings. */
+@HiltViewModel
+class VideoLayoutViewModel @Inject constructor(private val settings: Settings) : ViewModel() {
+    val layout: StateFlow<VideoLayout> = settings.settings
+        .map { it.videoLayout }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, VideoLayout.LARGE)
+
+    /** The header button: Large, Two columns, List, and round again. */
+    fun next() {
+        val all = VideoLayout.entries
+        val to = all[(all.indexOf(layout.value) + 1) % all.size]
+        viewModelScope.launch { settings.setVideoLayout(to) }
+    }
 }

@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.ui.settings
 
+import com.xblackbytesx.slopstream.ui.components.listEnd
+
 import com.xblackbytesx.slopstream.ui.components.tvBackToTop
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.xblackbytesx.slopstream.ui.components.tvFocusRing
@@ -51,6 +53,7 @@ import com.xblackbytesx.slopstream.data.AccountStatus
 import com.xblackbytesx.slopstream.data.Accounts
 import com.xblackbytesx.slopstream.data.AppSettings
 import com.xblackbytesx.slopstream.data.Settings
+import com.xblackbytesx.slopstream.data.VideoLayout
 import com.xblackbytesx.slopstream.data.SiteSignIn
 import com.xblackbytesx.slopstream.device.DeviceCheck
 import com.xblackbytesx.slopstream.device.DeviceCheckResult
@@ -100,6 +103,14 @@ class SettingsViewModel @Inject constructor(
     fun setComments(on: Boolean) = edit { setShowComments(on) }
     fun setScreensaver(minutes: Int) = edit { setScreensaverMinutes(minutes) }
     fun setOwnExtractor(on: Boolean) = edit { setOwnExtractor(on) }
+    fun setBlackTheme(on: Boolean) = viewModelScope.launch { settings.setBlackTheme(on) }
+    fun setVideoLayout(layout: VideoLayout) = viewModelScope.launch { settings.setVideoLayout(layout) }
+}
+
+private fun layoutLabel(l: VideoLayout) = when (l) {
+    VideoLayout.LARGE -> "Large: one video per row"
+    VideoLayout.GRID -> "Two columns"
+    VideoLayout.LIST -> "List: the picture beside the title"
 }
 
 @Composable
@@ -127,7 +138,7 @@ fun SettingsScreen(
     LazyColumn(
         Modifier.fillMaxSize().tvBackToTop(listState),
         state = listState,
-        contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = 40.dp),
+        contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = listEnd(40.dp)),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { ScreenHeader("Settings", modifier = Modifier.padding(start = 0.dp)) }
@@ -169,7 +180,25 @@ fun SettingsScreen(
             item(key = "refresh$h") { ChoiceRow(label, selected = settings.refreshHours == h) { vm.setRefresh(h) } }
         }
 
+        if (!isTv) {
+            item {
+                Text("Video layout", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+                Text(
+                    "How Videos, Watch later, History and channel pages show videos. The button next to Search switches it too.",
+                    style = MaterialTheme.typography.bodySmall, color = Palette.TextDim,
+                )
+            }
+            VideoLayout.entries.forEach { l ->
+                item(key = "layout-${l.name}") { ChoiceRow(layoutLabel(l), selected = settings.videoLayout == l) { vm.setVideoLayout(l) } }
+            }
+        }
+
         item { Section("Screen") }
+        item {
+            Text("Theme", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+        }
+        item(key = "theme-dark") { ChoiceRow("Dark", selected = !settings.blackTheme) { vm.setBlackTheme(false) } }
+        item(key = "theme-black") { ChoiceRow("Black, for OLED screens", selected = settings.blackTheme) { vm.setBlackTheme(true) } }
         item {
             Text("Screensaver", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
             Text(

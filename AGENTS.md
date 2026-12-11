@@ -49,8 +49,9 @@ with caches outside the repo and no committed `local.properties`.
 - Kotlin warnings stay at zero.
 - CI (GitHub Actions, primary since 2026-10-27; it was Gitea before): `.github/workflows/ci.yml`
   runs the `make test` suites plus a debug build on every push. `release.yml` on a `vX.Y.Z`
-  tag: tests, then a signed release APK attached to the GitHub release (Obtainium); secrets
-  listed in its header. The smoke tests never run in CI.
+  tag: tests, then a signed release APK and its gzipped R8 mapping attached to the GitHub
+  release (Obtainium); secrets listed in its header. Builds to run are release builds
+  (decision 35). The smoke tests never run in CI.
 
 ## Modules
 
@@ -92,7 +93,7 @@ A new service is a new JVM module implementing `ContentSource`, registered in
    run applies the recommended cap (stricter of display and network); later runs only show
    it.
 8. **One APK, two UIs.** TV = `UiModeManager` television or leanback feature: left rail
-   (expands on focus), 10-foot focus lift, D-pad player (remote reach: decision 34). Phone: bottom bar, pull to refresh,
+   (expands on focus), 10-foot focus lift, D-pad player (remote reach: decision 34). Phone: the dock (decision 36), pull to refresh,
    gestures, PiP. tv-material was not needed; plain Material3 with our own focus styling.
 9. **PoToken**: NewPipe's BotGuard WebView, ported to coroutines (`potoken/`). On
    2026-10-22 the extractor served working streams via its visionOS client without one, so
@@ -561,6 +562,44 @@ A new service is a new JVM module implementing `ContentSource`, registered in
       under the channel page. Channel and Watch later need the video's row in the library and
       are off for a video sent to this TV.
     - Not built: an up-next card at the end of a video (offered, the user chose without it).
+35. **Two standard build types; release is the one to run** (2026-12-10, the user, as in
+    their launcher and learning-app projects). `debug` is for the debugger, tests and lint
+    (`.debug` id, installs next to the app); everything else, the owner's phone and Shield
+    included, uses `release`: R8, not debuggable, signed with the release key. Judge speed
+    and smoothness on release builds only. `make keystore` creates the key and a git-ignored
+    `keystore.properties` (a Java properties file: a backslash in a password is written
+    `\\`); when `keystore/release.jks` already exists (it does: GitHub releases since 0.3.0
+    are signed with it) it asks the key's password, checks that it opens the key, writes
+    `keystore.properties` and prints the certificate SHA-256 to compare with a release log.
+    So local `make release` builds carry the same signature as GitHub releases and install
+    over them, and Obtainium keeps updating. Without a key `make release` leaves an unsigned
+    APK and says so; `make install` installs only the signed release APK. The `versionCode`
+    and `versionName` defaults name the next release (`major * 1000000 + minor * 1000 +
+    patch`, as CI derives from the tag), because Android refuses a lower code: raise them
+    after each tag. `buildToolsVersion` is pinned to the 37.0.0 the image and CI install.
+    Releases attach the R8 mapping gzipped (`-mapping.txt.gz`, 86 MB raw) for reading crash
+    traces. No dependency metadata block in the APK (`dependenciesInfo`), which F-Droid and
+    IzzyOnDroid reject.
+36. **A black theme, the dock and denser phone lists** (2026-12-11, the user's call, with the
+    music app's look as the model). TV density stays as it was.
+    - **Theme** (Settings, Screen): Dark (default, the first look) or Black, for OLED screens:
+      the page true black, cards one step above it. Only the four surface colors differ
+      (`Surfaces`, `LocalSurfaces`; `Palette.Background`, `Surface`, `SurfaceHigh` and
+      `Outline` read the theme), on TV too. Read before the first frame (`MainViewModel`).
+    - **The dock** (phones, `ui/components/Dock.kt`): the mini player as a rounded card with its
+      progress along its foot, and a compact row of tabs (60 dp plus the gesture area, the
+      current one white and bold with an accent icon, no pill), over a black shade fading up
+      from nothing to 95%, never solid. Screens run under it: every list and scrolling screen
+      ends with `listEnd()` (its own bottom padding plus `LocalDockInset`, the dock's measured
+      height), so the last row clears it. A new scrolling screen must do the same. TV keeps the
+      rail and the full-width mini player.
+    - **Accents** (phones): a faint accent wash at the top of the screen, fixed behind the
+      lists, and large bold screen titles (30 sp). TV headers are unchanged.
+    - **Video layout** (phones; Settings, Feed, and a header button next to Search that steps
+      through them): Large (one tile per row, the default), Two columns (smaller tiles and
+      type) or List (the thumbnail beside up to three lines of title, channel and age). It
+      applies to Videos, Watch later, History and channel pages; Shorts and TVs ignore it
+      (`VideoGrid(layout)`).
 
 ## Invariants
 

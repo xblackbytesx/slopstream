@@ -21,9 +21,16 @@ if [[ "$*" == *assembleDebug* && -f app/build/outputs/apk/debug/app-debug.apk ]]
     cp -fv app/build/outputs/apk/debug/app-debug.apk build-output/slopstream-debug.apk
 fi
 if [[ "$*" == *assembleRelease* ]]; then
-    for f in app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/app-release-unsigned.apk; do
-        [ -f "$f" ] && mkdir -p build-output && cp -fv "$f" "build-output/slopstream-$(basename "$f" | sed 's/app-//')"
-    done
+    mkdir -p build-output
+    # Only this build's APK: an old signed one next to a new unsigned one misleads.
+    rm -f build-output/slopstream-release.apk build-output/slopstream-release-unsigned.apk build-output/slopstream-release-mapping.txt
+    if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+        cp -fv app/build/outputs/apk/release/app-release.apk build-output/slopstream-release.apk
+        cp -fv app/build/outputs/mapping/release/mapping.txt build-output/slopstream-release-mapping.txt 2>/dev/null || true
+    elif [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+        cp -fv app/build/outputs/apk/release/app-release-unsigned.apk build-output/slopstream-release-unsigned.apk
+        echo ">> unsigned: Android will not install it. Run 'make keystore' once (it also connects an existing key), then 'make release' again." >&2
+    fi
 fi
 
 owner="$(stat -c '%u:%g' . 2>/dev/null || echo '')"

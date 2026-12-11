@@ -25,6 +25,19 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * How a phone lays out landscape video lists (decision 36). TVs always use [LARGE], their
+ * grid already fits a row of tiles.
+ */
+enum class VideoLayout(val label: String) {
+    /** One big tile per row, the first look. */
+    LARGE("Large"),
+    /** Two smaller tiles per row. */
+    GRID("Two columns"),
+    /** Rows with the thumbnail beside the title. */
+    LIST("List"),
+}
+
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore("settings")
 
 data class AppSettings(
@@ -47,6 +60,10 @@ data class AppSettings(
     val screensaverMinutes: Int = DEFAULT_SCREENSAVER_MINUTES,
     /** Slopstream's own YouTube extractor for playback, NewPipe as fallback (decision 30). Off by default. */
     val ownExtractor: Boolean = false,
+    /** True black instead of dark grey, for OLED screens (decision 36). */
+    val blackTheme: Boolean = false,
+    /** Phones only (decision 36). */
+    val videoLayout: VideoLayout = VideoLayout.LARGE,
 ) {
     val prefs: PlaybackPrefs get() = PlaybackPrefs(cap = cap, allowHdr = allowHdr)
     val effectiveProfile: DeviceProfile get() = profile ?: DeviceProfile.CONSERVATIVE
@@ -75,6 +92,8 @@ class Settings @Inject constructor(@ApplicationContext private val context: Cont
         val showComments = booleanPreferencesKey("show_comments")
         val screensaverMinutes = intPreferencesKey("screensaver_minutes")
         val ownExtractor = booleanPreferencesKey("own_extractor")
+        val blackTheme = booleanPreferencesKey("black_theme")
+        val videoLayout = stringPreferencesKey("video_layout")
     }
 
     val settings: Flow<AppSettings> = store.data.map { p ->
@@ -91,6 +110,8 @@ class Settings @Inject constructor(@ApplicationContext private val context: Cont
             showComments = p[Keys.showComments] ?: false,
             screensaverMinutes = p[Keys.screensaverMinutes] ?: AppSettings.DEFAULT_SCREENSAVER_MINUTES,
             ownExtractor = p[Keys.ownExtractor] ?: false,
+            blackTheme = p[Keys.blackTheme] ?: false,
+            videoLayout = p[Keys.videoLayout]?.let { v -> VideoLayout.entries.firstOrNull { it.name == v } } ?: VideoLayout.LARGE,
         )
     }
 
@@ -113,6 +134,8 @@ class Settings @Inject constructor(@ApplicationContext private val context: Cont
     suspend fun setShowComments(on: Boolean) = store.edit { it[Keys.showComments] = on }
     suspend fun setScreensaverMinutes(minutes: Int) = store.edit { it[Keys.screensaverMinutes] = minutes }
     suspend fun setOwnExtractor(on: Boolean) = store.edit { it[Keys.ownExtractor] = on }
+    suspend fun setBlackTheme(on: Boolean) = store.edit { it[Keys.blackTheme] = on }
+    suspend fun setVideoLayout(layout: VideoLayout) = store.edit { it[Keys.videoLayout] = layout.name }
 
     /** Stores a device check result; the cap follows the recommendation only on the first run. */
     suspend fun saveDeviceCheck(profile: DeviceProfile, recommended: QualityCap) = store.edit {

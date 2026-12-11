@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.ui.subscriptions
 
+import com.xblackbytesx.slopstream.ui.components.listEnd
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.xblackbytesx.slopstream.ui.components.tvBackToTop
@@ -190,7 +192,7 @@ fun SubscriptionList(
         LazyColumn(
             state = listState,
             modifier = Modifier.tvBackToTop(listState),
-            contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = 32.dp),
+            contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = listEnd()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (favorites.isNotEmpty()) {
@@ -287,7 +289,7 @@ fun AddChannelScreen(vm: AddChannelViewModel = hiltViewModel()) {
             state.error != null -> Text(state.error!!, color = Palette.TextDim, modifier = Modifier.padding(horizontal = dims.gutter))
         }
         LazyColumn(
-            contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = 32.dp),
+            contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = listEnd()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(state.shown, key = { it.remoteId }) { c -> ChannelResult(c, c.remoteId in state.subscribed) { vm.toggle(c) } }
@@ -331,7 +333,7 @@ fun ImportScreen(vm: ImportViewModel = hiltViewModel()) {
     // A TV rarely has a file picker: open the LAN page right away there.
     LaunchedEffect(isTv) { if (isTv) startLan() }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = dims.gutter), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = dims.gutter).padding(bottom = listEnd(0.dp)), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ScreenHeader("Import subscriptions", modifier = Modifier.padding(start = 0.dp))
         Text(
             "NewPipe: Settings → Backup and restore → Export database (zip), or Subscriptions → ⋮ → Export to file (json). " +

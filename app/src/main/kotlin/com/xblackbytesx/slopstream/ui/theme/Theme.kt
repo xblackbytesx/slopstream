@@ -13,6 +13,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -21,11 +22,35 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/**
+ * The four colors the two themes differ in (decision 36): Dark, the app's first look, and
+ * Black for OLED screens, where the page is true black (pixels off) and cards sit one step
+ * above it so they still read as cards.
+ */
+@Immutable
+data class Surfaces(val background: Color, val surface: Color, val surfaceHigh: Color, val outline: Color)
+
+val DarkSurfaces = Surfaces(
+    background = Color(0xFF0E0F12),
+    surface = Color(0xFF16181D),
+    surfaceHigh = Color(0xFF1F2229),
+    outline = Color(0xFF2A2E37),
+)
+
+val BlackSurfaces = Surfaces(
+    background = Color(0xFF000000),
+    surface = Color(0xFF0E0F12),
+    surfaceHigh = Color(0xFF191B20),
+    outline = Color(0xFF24272E),
+)
+
+val LocalSurfaces = staticCompositionLocalOf { DarkSurfaces }
+
 object Palette {
-    val Background = Color(0xFF0E0F12)
-    val Surface = Color(0xFF16181D)
-    val SurfaceHigh = Color(0xFF1F2229)
-    val Outline = Color(0xFF2A2E37)
+    val Background: Color @Composable @ReadOnlyComposable get() = LocalSurfaces.current.background
+    val Surface: Color @Composable @ReadOnlyComposable get() = LocalSurfaces.current.surface
+    val SurfaceHigh: Color @Composable @ReadOnlyComposable get() = LocalSurfaces.current.surfaceHigh
+    val Outline: Color @Composable @ReadOnlyComposable get() = LocalSurfaces.current.outline
     val Text = Color(0xFFEDEFF3)
     val TextDim = Color(0xFFA7ADB8)
     val TextFaint = Color(0xFF6B7280)
@@ -52,22 +77,22 @@ val TvDims = Dims(gutter = 48.dp, tileMinWidth = 176.dp, shortTileMinWidth = 120
 val LocalIsTv = staticCompositionLocalOf { false }
 val LocalDims = staticCompositionLocalOf { PhoneDims }
 
-private val colors = darkColorScheme(
+private fun colors(s: Surfaces) = darkColorScheme(
     primary = Palette.Accent,
     onPrimary = Palette.OnAccent,
     secondary = Palette.Accent,
     onSecondary = Palette.OnAccent,
-    background = Palette.Background,
+    background = s.background,
     onBackground = Palette.Text,
-    surface = Palette.Surface,
+    surface = s.surface,
     onSurface = Palette.Text,
-    surfaceVariant = Palette.SurfaceHigh,
+    surfaceVariant = s.surfaceHigh,
     onSurfaceVariant = Palette.TextDim,
-    surfaceContainer = Palette.Surface,
-    surfaceContainerHigh = Palette.SurfaceHigh,
-    surfaceContainerHighest = Palette.SurfaceHigh,
-    outline = Palette.Outline,
-    outlineVariant = Palette.Outline,
+    surfaceContainer = s.surface,
+    surfaceContainerHigh = s.surfaceHigh,
+    surfaceContainerHighest = s.surfaceHigh,
+    outline = s.outline,
+    outlineVariant = s.outline,
     error = Palette.Live,
 )
 
@@ -96,9 +121,10 @@ private val TvRipple = RippleConfiguration(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SlopstreamTheme(isTv: Boolean, content: @Composable () -> Unit) {
+fun SlopstreamTheme(isTv: Boolean, black: Boolean = false, content: @Composable () -> Unit) {
+    val surfaces = if (black) BlackSurfaces else DarkSurfaces
     MaterialTheme(
-        colorScheme = colors,
+        colorScheme = colors(surfaces),
         // TVs already report a density that sizes dp for 3 m away, so text needs no extra scale.
         typography = AppTypography,
         shapes = Shapes(
@@ -109,6 +135,7 @@ fun SlopstreamTheme(isTv: Boolean, content: @Composable () -> Unit) {
     ) {
         CompositionLocalProvider(
             LocalIsTv provides isTv,
+            LocalSurfaces provides surfaces,
             // From across the room the stock focus tint (10 %) is invisible on a dark theme:
             // on TV every Material control lights up in the accent when focused.
             LocalRippleConfiguration provides if (isTv) TvRipple else LocalRippleConfiguration.current,

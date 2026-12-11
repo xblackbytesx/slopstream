@@ -63,6 +63,11 @@ class MainViewModel @Inject constructor(
         .map { it.screensaverMinutes * 60_000L }
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings.DEFAULT_SCREENSAVER_MINUTES * 60_000L)
 
+    /** Read before the first frame, like [start]: a wrong theme for one frame flashes. */
+    val blackTheme: StateFlow<Boolean> = settings.settings
+        .map { it.blackTheme }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     private val _shared = MutableStateFlow<Any?>(null)
     val shared: StateFlow<Any?> = _shared.asStateFlow()
 
@@ -129,7 +134,8 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            SlopstreamTheme(isTv = isTv) {
+            val black by vm.blackTheme.collectAsStateWithLifecycle()
+            SlopstreamTheme(isTv = isTv, black = black) {
                 val start by vm.start.collectAsStateWithLifecycle()
                 val shared by vm.shared.collectAsStateWithLifecycle()
                 val nav = rememberNavController()

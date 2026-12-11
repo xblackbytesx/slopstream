@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.ui.comments
 
+import com.xblackbytesx.slopstream.ui.components.listEnd
+
 import com.xblackbytesx.slopstream.ui.components.tvFocusRing
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -154,7 +156,7 @@ fun CommentsList(
     modifier: Modifier = Modifier,
     firstFocus: FocusRequester? = null,
 ) {
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = listEnd(8.dp)), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (state.disabled) {
             item { Text("Comments are turned off for this video.", color = Palette.TextDim) }
         }

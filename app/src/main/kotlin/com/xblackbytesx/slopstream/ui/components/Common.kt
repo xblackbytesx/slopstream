@@ -40,6 +40,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -55,9 +59,12 @@ fun ScreenHeader(
     actions: @Composable () -> Unit = {},
 ) {
     val dims = LocalDims.current
-    Column(modifier.fillMaxWidth().padding(start = dims.gutter, end = dims.gutter, top = 20.dp, bottom = 8.dp)) {
+    val isTv = LocalIsTv.current
+    // Phones: a large, bold title, as CDRack's pages have (decision 36). TV keeps its size.
+    val style = if (isTv) MaterialTheme.typography.headlineSmall else PhoneTitle
+    Column(modifier.fillMaxWidth().padding(start = dims.gutter, end = dims.gutter, top = if (isTv) 20.dp else 24.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            Text(title, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
         }
         if (status != null) {
@@ -65,6 +72,8 @@ fun ScreenHeader(
         }
     }
 }
+
+private val PhoneTitle = TextStyle(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
 
 @Composable
 fun EmptyState(

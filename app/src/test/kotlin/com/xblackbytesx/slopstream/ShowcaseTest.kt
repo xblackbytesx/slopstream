@@ -50,6 +50,7 @@ import coil3.compose.LocalAsyncImagePreviewHandler
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.xblackbytesx.slopstream.core.VideoKind
 import com.xblackbytesx.slopstream.data.db.SubscriptionEntity
+import com.xblackbytesx.slopstream.data.VideoLayout
 import com.xblackbytesx.slopstream.data.db.VideoRow
 import com.xblackbytesx.slopstream.ui.components.ChannelAvatar
 import com.xblackbytesx.slopstream.ui.components.ScreenHeader
@@ -179,10 +180,10 @@ class ShowcaseTest {
 
     /** [keyboard]: as a remote would leave it, so focus shows (tests start in touch mode). */
     @OptIn(ExperimentalCoilApi::class)
-    private fun shot(name: String, isTv: Boolean, keyboard: Boolean = false, before: () -> Unit = {}, content: @Composable () -> Unit) {
+    private fun shot(name: String, isTv: Boolean, keyboard: Boolean = false, black: Boolean = false, before: () -> Unit = {}, content: @Composable () -> Unit) {
         rule.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true, LocalAsyncImagePreviewHandler provides pictures) {
-                SlopstreamTheme(isTv = isTv) {
+                SlopstreamTheme(isTv = isTv, black = black) {
                     if (keyboard) {
                         val input = LocalInputModeManager.current
                         SideEffect { input.requestInputMode(InputMode.Keyboard) }
@@ -198,12 +199,12 @@ class ShowcaseTest {
     }
 
     @Composable
-    private fun Feed(rows: List<VideoRow>, focus: String? = null) {
+    private fun Feed(rows: List<VideoRow>, focus: String? = null, layout: VideoLayout = VideoLayout.LARGE) {
         val items = flowOf(PagingData.from(rows)).collectAsLazyPagingItems()
         AppChrome(current = 1, onSelect = {}) { modifier ->
             Column(modifier) {
                 ScreenHeader("Videos", status = "Updated 14 min ago · ${channels.size} channels")
-                VideoGrid(items, noop, restoreFocusKey = focus)
+                VideoGrid(items, noop, restoreFocusKey = focus, layout = layout)
             }
         }
     }
@@ -220,6 +221,10 @@ class ShowcaseTest {
 
     @Test @Config(qualifiers = PHONE)
     fun phoneVideos() = shot("phone-videos", isTv = false) { Feed(feed) }
+
+    /** The denser layout in the black theme (decision 36). */
+    @Test @Config(qualifiers = PHONE)
+    fun phoneVideosCompact() = shot("phone-videos-compact", isTv = false, black = true) { Feed(feed, layout = VideoLayout.GRID) }
 
     @Test @Config(qualifiers = TV)
     fun tvVideos() = shot("tv-videos", isTv = true, keyboard = true) { Feed(feed, focus = feed[1].tileKey()) }

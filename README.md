@@ -24,7 +24,9 @@ for phones, tablets and TVs (Android 11+, including the NVIDIA Shield and Google
   one level at a time, and focus always shows. The player's extras sit in one row under the
   video; hold left or right to seek faster. Refresh-rate matching.
 - Phone: double-tap the sides to seek; in landscape tap the middle to pause, swipe the left
-  half for brightness and the right half for volume; picture-in-picture.
+  half for brightness and the right half for volume; picture-in-picture. Videos in large
+  tiles, two columns or a list, one tap on the header to switch.
+- A dark theme, or true black for OLED screens.
 - Every channel page can go back through the channel's whole history: "Load older videos"
   at the end of each tab fetches the next page, one press at a time.
 - Download videos (YouTube, Floatplane, Sauce+) to watch offline, in any quality your device plays, or as audio
@@ -63,8 +65,9 @@ for phones, tablets and TVs (Android 11+, including the NVIDIA Shield and Google
 
 <table>
   <tr>
-    <td width="30%"><img src="docs/screenshots/phone-videos.png" alt="Videos on a phone, newest first"></td>
-    <td width="30%"><img src="docs/screenshots/phone-subscriptions.png" alt="Subscriptions on a phone, with a filter and favorites"></td>
+    <td width="22%"><img src="docs/screenshots/phone-videos.png" alt="Videos on a phone, newest first"></td>
+    <td width="22%"><img src="docs/screenshots/phone-videos-compact.png" alt="Videos on a phone in two columns, in the black theme"></td>
+    <td width="22%"><img src="docs/screenshots/phone-subscriptions.png" alt="Subscriptions on a phone, with a filter and favorites"></td>
     <td><img src="docs/screenshots/phone-player.png" alt="The player on a phone in landscape"></td>
   </tr>
 </table>
@@ -119,13 +122,25 @@ Everything runs in Docker:
 make test         # offline tests
 make smoke        # live checks against YouTube
 make smoke-floatplane  # read-only report from your Floatplane account (see AGENTS.md)
-make build        # build-output/slopstream-debug.apk
-make install      # adb install the debug APK
-make release      # R8 release APK (signed with keystore.properties)
-make keystore     # create a release signing key once
+make keystore     # once: your release key and keystore.properties (see Release signing)
+make release      # the APK to use: build-output/slopstream-release.apk
+make install      # adb install the release APK
+make build        # debug APK for development only (slow; id ...slopstream.debug)
 make screenshots  # phone and TV renders in build-output/screenshots/
 make showcase     # the README's pictures from demo/ (python3 demo/fetch.py first)
 ```
+
+### Release signing
+
+`make keystore` creates `keystore/release.jks` and a git-ignored `keystore.properties`, so
+`make release` signs with the same key as the GitHub releases and installs over them, and
+Obtainium keeps updating a locally built install. If the key already exists, it asks for the
+key's password and writes only `keystore.properties`; compare the SHA-256 it prints with the
+one in a release log. If you write `keystore.properties` by hand, double every backslash in
+the password. For releases from GitHub Actions, set the repository secrets
+`RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` (`slopstream`) and
+`RELEASE_KEY_PASSWORD`. Back up the keystore and its password: without them, every install
+must be removed before it can take an update.
 
 Design decisions and invariants: [AGENTS.md](AGENTS.md).
 

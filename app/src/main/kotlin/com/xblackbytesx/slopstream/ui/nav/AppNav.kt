@@ -29,12 +29,21 @@ import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import com.xblackbytesx.slopstream.ui.components.Dock
+import com.xblackbytesx.slopstream.ui.components.DockTab
+import com.xblackbytesx.slopstream.ui.components.LocalDockInset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -322,7 +331,8 @@ fun AppNav(
 }
 
 /**
- * The navigation around top-level screens: a left rail on TV, a bottom bar on touch devices.
+ * The navigation around top-level screens: a left rail on TV, the dock on touch devices
+ * (decision 36).
  * Stateless, so screenshot tests render it with fake content. [current] indexes the top-level
  * destinations (-1 for none). [showNav] false (the player) hides the navigation, never the
  * content's place in the tree: [content] keeps its state either way.
@@ -371,35 +381,46 @@ fun AppChrome(
             }
         }
     } else {
-        Scaffold(
-            containerColor = Palette.Background,
-            // The player draws edge to edge; the list screens keep clear of the system bars.
-            contentWindowInsets = if (showNav) ScaffoldDefaults.contentWindowInsets else WindowInsets(0),
-            bottomBar = {
-                if (showNav) Column {
-                    miniPlayer()
-                    NavigationBar(containerColor = Palette.Surface) {
-                        shown.forEach { t ->
-                            if (t.tvOnly) return@forEach
-                            NavigationBarItem(
-                                selected = t == selected,
-                                onClick = { onSelect(TOP_LEVEL.indexOf(t)) },
-                                icon = { Icon(t.icon, null) },
-                                label = { Text(t.label, maxLines = 1) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = Palette.OnAccent,
-                                    indicatorColor = Palette.Accent,
-                                    selectedTextColor = Palette.Text,
-                                    unselectedIconColor = Palette.TextDim,
-                                    unselectedTextColor = Palette.TextDim,
-                                ),
-                            )
-                        }
-                    }
-                }
-            },
-        ) { padding -> content(Modifier.fillMaxSize().padding(padding)) }
+        val density = LocalDensity.current
+        var dockHeight by remember { mutableStateOf(0.dp) }
+        val tabs = shown.filterNot { it.tvOnly }
+        Box(Modifier.fillMaxSize().background(Palette.Background)) {
+            if (showNav) TopWash()
+            // The screens keep clear of the status bar and run under the dock, which they
+            // clear with listEnd(); the player draws edge to edge.
+            val inner = if (showNav) {
+                Modifier.fillMaxSize().windowInsetsPadding(
+                    WindowInsets.statusBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+                )
+            } else {
+                Modifier.fillMaxSize()
+            }
+            CompositionLocalProvider(LocalDockInset provides if (showNav) dockHeight else 0.dp) { content(inner) }
+            if (showNav) {
+                Dock(
+                    tabs = tabs.map { DockTab(it.label, it.icon) },
+                    selected = tabs.indexOf(selected),
+                    onSelect = { onSelect(TOP_LEVEL.indexOf(tabs[it])) },
+                    modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { dockHeight = with(density) { it.height.toDp() } },
+                    above = miniPlayer,
+                )
+            }
+        }
     }
+}
+
+/**
+ * The accent's glow at the top of the phone's screens (decision 36), from the status bar down,
+ * fading into the page: a hint of the brand behind the title, as the server's website has.
+ * Fixed: the lists scroll over it.
+ */
+@Composable
+private fun TopWash() {
+    Box(
+        Modifier.fillMaxWidth().height(320.dp).background(
+            Brush.verticalGradient(listOf(Palette.Accent.copy(alpha = 0.13f), Palette.Accent.copy(alpha = 0.04f), Color.Transparent)),
+        ),
+    )
 }
 
 /**

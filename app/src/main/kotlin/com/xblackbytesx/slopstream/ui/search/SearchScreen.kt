@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.ui.search
 
+import com.xblackbytesx.slopstream.ui.components.listEnd
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.xblackbytesx.slopstream.ui.components.tvBackToTop
@@ -288,7 +290,7 @@ fun SearchResults(state: SearchState, actions: SearchActions, restoreFocusKey: S
         columns = GridCells.Adaptive(dims.tileMinWidth),
         state = gridState,
         modifier = Modifier.fillMaxSize().tvBackToTop(gridState),
-        contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, top = 4.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, top = 4.dp, bottom = listEnd()),
         horizontalArrangement = Arrangement.spacedBy(dims.gridSpacing),
         verticalArrangement = Arrangement.spacedBy(dims.gridSpacing),
     ) {

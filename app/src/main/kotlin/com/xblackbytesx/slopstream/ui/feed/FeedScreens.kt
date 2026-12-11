@@ -19,6 +19,11 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import com.xblackbytesx.slopstream.data.VideoLayout
+import com.xblackbytesx.slopstream.ui.components.listEnd
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -274,6 +279,8 @@ private fun VideoListScreen(
 ) {
     val service by vm.service.collectAsStateWithLifecycle()
     val commentsGate: CommentsGate = hiltViewModel()
+    val layoutVm: VideoLayoutViewModel = hiltViewModel()
+    val layout by layoutVm.layout.collectAsStateWithLifecycle()
     val downloads: DownloadActions = hiltViewModel()
     var menuFor by remember { mutableStateOf<VideoRow?>(null) }
     val isTv = LocalIsTv.current
@@ -301,6 +308,10 @@ private fun VideoListScreen(
             title = title,
             status = refresh?.let(::refreshStatus),
             actions = {
+                // Phones pick how dense the list is (decision 36); Shorts have one shape.
+                if (!isTv && !portrait) {
+                    IconButton(onClick = layoutVm::next) { Icon(layout.icon(), "Layout: ${layout.label}. Change") }
+                }
                 if (!isTv) IconButton(onClick = nav.search) { Icon(Icons.Filled.Search, "Search") }
                 if (refresh != null && isTv) {
                     SecondaryButton("Refresh", vm::refreshNow, icon = Icons.Filled.Refresh, enabled = !refresh.running)
@@ -317,7 +328,7 @@ private fun VideoListScreen(
                 } else {
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.weight(1f)) { empty() }
-                        Box(Modifier.padding(bottom = 32.dp)) { footer() }
+                        Box(Modifier.padding(bottom = listEnd())) { footer() }
                     }
                 }
             } else {
@@ -329,6 +340,7 @@ private fun VideoListScreen(
                     state = gridState,
                     restoreFocusKey = lastActivated.takeIf { isTv },
                     footer = footer,
+                    layout = layout,
                 )
             }
         }
@@ -355,6 +367,13 @@ private fun VideoListScreen(
         )
     }
     DownloadSheetHost(downloads)
+}
+
+/** What each layout looks like, for its button. */
+internal fun VideoLayout.icon() = when (this) {
+    VideoLayout.LARGE -> Icons.Filled.ViewAgenda
+    VideoLayout.GRID -> Icons.Filled.GridView
+    VideoLayout.LIST -> Icons.AutoMirrored.Filled.ViewList
 }
 
 internal fun refreshStatus(s: RefreshState): String? = when {
