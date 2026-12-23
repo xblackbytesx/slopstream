@@ -44,9 +44,10 @@ internal class StreamPlanner {
         val videos = adaptiveVideos(info)
         val candidates = videos.keys.toList()
         val chosen = StreamSelector.selectVideo(candidates, profile, prefs)
-        val audio = StreamSelector.selectAudio(adaptiveAudios(info).keys.toList())
+        val audios = adaptiveAudios(info)
+        val audio = StreamSelector.selectAudio(audios.keys.toList())
         if (chosen != null && audio != null) {
-            val audioStream = adaptiveAudios(info).getValue(audio)
+            val audioStream = audios.getValue(audio)
             val options = StreamSelector.playable(candidates, profile, prefs).ifEmpty { listOf(chosen) }
             return PlaybackPlan.Adaptive(
                 videoId = info.id,
@@ -73,8 +74,8 @@ internal class StreamPlanner {
         val (candidate, stream) = videos.entries.firstOrNull { it.key.id == candidateId }?.toPair()
             ?: throw SourceUnavailableException("Quality $candidateId is no longer offered")
         // The audio URL may have been refreshed with the new StreamInfo; rebuild it too.
-        val audio = StreamSelector.selectAudio(adaptiveAudios(info).keys.toList())
-            ?.let { adaptiveAudios(info).getValue(it) }
+        val audios = adaptiveAudios(info)
+        val audio = StreamSelector.selectAudio(audios.keys.toList())?.let(audios::getValue)
         return plan.copy(
             video = track(info, stream),
             audio = audio?.let { track(info, it) } ?: plan.audio,

@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.ui.accounts
 
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import com.xblackbytesx.slopstream.ui.components.listEnd
 
 import com.xblackbytesx.slopstream.ui.components.tvLeavesOnUpDown
@@ -7,6 +9,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -318,22 +322,35 @@ private fun SiteLoginView(site: FloatplaneSite, onSession: (String) -> Unit, mod
             cookies.flush()
         }
     }
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            WebView(ctx).apply {
-                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                webViewClient = object : WebViewClient() {
-                    override fun onPageFinished(view: WebView, url: String) {
-                        current()?.let(onSession)
+    // Raised when the page's own process died: a WebView is of no use after that.
+    var restarts by remember { mutableIntStateOf(0) }
+    key(restarts) {
+        AndroidView(
+            modifier = modifier,
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView, url: String) {
+                            current()?.let(onSession)
+                        }
+
+                        /** The app allows plain http for a sync server at home; a sign-in never does. */
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.url.scheme == "http"
+
+                        /** Unhandled, this (often out of memory) would take the whole app down. */
+                        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                            restarts++
+                            return true
+                        }
                     }
+                    loadUrl("${site.baseUrl}/login")
+                    requestFocus()
                 }
-                loadUrl("${site.baseUrl}/login")
-                requestFocus()
-            }
-        },
-        onRelease = { it.destroy() },
-    )
+            },
+            onRelease = { it.destroy() },
+        )
+    }
 }

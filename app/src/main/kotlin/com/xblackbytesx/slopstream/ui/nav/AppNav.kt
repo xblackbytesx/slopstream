@@ -223,7 +223,7 @@ fun AppNav(
                         play = { nav.play(it) },
                         playDirect = { nav.navigate(PlayerRoute(it.source, it.remoteId, it.title, it.channelName)) },
                         openChannel = listNav.openChannel,
-                        openSubscription = { nav.navigate(ChannelRoute(it.source, it.remoteId, it.name)) },
+                        openFollowed = { nav.navigate(ChannelRoute(it.source.id, it.remoteId, it.name)) },
                         signIn = signIn,
                         comments = listNav.comments,
                         playOn = sendRow,

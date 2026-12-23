@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -70,10 +69,8 @@ class Durations @Inject constructor(
         }
         val feed = db.feed()
         db.withTransaction { found.forEach { (id, secs) -> feed.setDuration(key.id, id, secs) } }
-        val server = store.current().server ?: return
-        val token = withContext(Dispatchers.IO) { store.token() } ?: return
         try {
-            apis.create(server, token).reportDurations(FeedDurations(channelId, found))
+            apis.connected(store)?.reportDurations(FeedDurations(channelId, found))
         } catch (e: SyncException) {
             // Kept here; the server asks again once the lease ends.
         }

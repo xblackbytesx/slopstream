@@ -6,14 +6,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -31,38 +27,25 @@ class ExtractorLog @Inject constructor(
     settings: Settings,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val file = File(context.filesDir, "extractor-log.json")
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Read on every play, so it must be hot: the setting, as last seen. */
     val enabled: StateFlow<Boolean> = settings.settings.map { it.ownExtractor }
         .stateIn(scope, SharingStarted.Eagerly, false)
 
-    private val _reports = MutableStateFlow<List<ResolveReport>>(emptyList())
+    private val saved = SavedList(
+        File(context.filesDir, "extractor-log.json"), scope,
+        decode = { text -> json.decodeFromString<List<Entry>>(text).map { it.toReport() } },
+        encode = { reports -> json.encodeToString(reports.map(Entry::from)) },
+        merge = { added, old -> (added + old).take(KEEP) },
+    )
+
     /** Newest first. */
-    val reports: StateFlow<List<ResolveReport>> = _reports.asStateFlow()
+    val reports: StateFlow<List<ResolveReport>> = saved.items
 
-    init {
-        scope.launch {
-            val saved = runCatching { json.decodeFromString<List<Entry>>(file.readText()) }.getOrDefault(emptyList())
-            _reports.update { current -> (current + saved.map { it.toReport() }).take(KEEP) }
-        }
-    }
+    fun add(report: ResolveReport) = saved.update { (listOf(report) + it).take(KEEP) }
 
-    fun add(report: ResolveReport) {
-        _reports.update { (listOf(report) + it).take(KEEP) }
-        save()
-    }
-
-    fun clear() {
-        _reports.value = emptyList()
-        save()
-    }
-
-    private fun save() {
-        val snapshot = _reports.value.map(Entry::from)
-        scope.launch { runCatching { file.writeText(json.encodeToString(snapshot)) } }
-    }
+    fun clear() = saved.update { emptyList() }
 
     // Not private: kotlinx-serialization resolves the serializer at the call site, and ART
     // enforces access there (a private type or companion fails on the device only).

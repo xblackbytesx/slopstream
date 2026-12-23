@@ -90,7 +90,7 @@ class SubscriptionRepository @Inject constructor(
         found.forEach { s -> channels += Channel(s.source, s.channelId, s.name, url = "") }
         unresolved.forEachIndexed { i, (url, name) ->
             onProgress(i, unresolved.size)
-            runCatching { sources.youtube.resolveChannel(url) }
+            attempt { sources.youtube.resolveChannel(url) }
                 .onSuccess { channels += it }
                 .onFailure { failed += name.ifBlank { url } }
         }

@@ -51,6 +51,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.xblackbytesx.slopstream.core.SourceKey
 import com.xblackbytesx.slopstream.core.VideoKind
 import com.xblackbytesx.slopstream.data.db.DownloadState
 import com.xblackbytesx.slopstream.data.db.VideoRow
@@ -199,14 +200,15 @@ private fun TileThumbnail(row: VideoRow, modifier: Modifier, shape: Shape, inset
 @Composable
 private fun Thumbnail(row: VideoRow) {
     // hq720/oar2 are missing on some uploads; hqdefault always exists (4:3, cropped to fit).
-    val fallback = YoutubeIds.thumbnail(row.remoteId, YoutubeIds.ThumbSize.HIGH)
-    var url by remember(row.remoteId) { mutableStateOf(row.thumbnailUrl ?: fallback) }
+    // YouTube's only: another service's id means nothing there.
+    val fallback = if (row.source == SourceKey.YOUTUBE.id) YoutubeIds.thumbnail(row.remoteId, YoutubeIds.ThumbSize.HIGH) else null
+    var url by remember(row.remoteId, row.thumbnailUrl) { mutableStateOf(row.thumbnailUrl ?: fallback) }
     AsyncImage(
         model = url,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),
-        onError = { if (url != fallback) url = fallback },
+        onError = { fallback?.let { url = it } },
     )
 }
 

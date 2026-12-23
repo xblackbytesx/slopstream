@@ -56,16 +56,18 @@ object StreamSelector {
     private val codecRank = listOf(VideoCodec.AV1, VideoCodec.VP9, VideoCodec.HEVC, VideoCodec.H264)
 
     /** What the device can play, best first: the quality menu. Ignores the cap on purpose. */
-    fun playable(candidates: List<VideoCandidate>, profile: DeviceProfile, prefs: PlaybackPrefs): List<VideoCandidate> {
-        val hdrOk = prefs.allowHdr && profile.hdrDisplay
-        return candidates
-            .filter { c ->
-                val dec = profile.hardware(c.codec) ?: return@filter false
-                dec.supports(c.width, c.height, c.fps) && (!c.hdr || (hdrOk && dec.hdr))
-            }
+    fun playable(candidates: List<VideoCandidate>, profile: DeviceProfile, prefs: PlaybackPrefs): List<VideoCandidate> =
+        inHardware(candidates, profile, prefs)
             .sortedWith(ranking)
             // One entry per resolution, frame rate and HDR: the menu shows the best codec of each.
             .distinctBy { Triple(it.lines, it.fps, it.hdr) }
+
+    private fun inHardware(candidates: List<VideoCandidate>, profile: DeviceProfile, prefs: PlaybackPrefs): List<VideoCandidate> {
+        val hdrOk = prefs.allowHdr && profile.hdrDisplay
+        return candidates.filter { c ->
+            val dec = profile.hardware(c.codec) ?: return@filter false
+            dec.supports(c.width, c.height, c.fps) && (!c.hdr || (hdrOk && dec.hdr))
+        }
     }
 
     private val ranking: Comparator<VideoCandidate> =
@@ -82,17 +84,12 @@ object StreamSelector {
     ): VideoCandidate? {
         if (candidates.isEmpty()) return null
         val capLines = prefs.cap.maxLines ?: Int.MAX_VALUE
-        val hdrOk = prefs.allowHdr && profile.hdrDisplay
-
-        val playable = candidates.filter { c ->
-            val dec = profile.hardware(c.codec) ?: return@filter false
-            dec.supports(c.width, c.height, c.fps) && (!c.hdr || (hdrOk && dec.hdr))
-        }
+        val playable = inHardware(candidates, profile, prefs)
         val capped = playable.filter { it.lines <= capLines }
         // A cap below every stream (720 cap, 1080-only upload) still plays the smallest one.
         val pool = capped.ifEmpty { playable.minByOrNull { it.lines }?.let { min -> playable.filter { it.lines == min.lines } }.orEmpty() }
 
-        if (pool.isNotEmpty()) return pool.sortedWith(ranking).first()
+        if (pool.isNotEmpty()) return pool.minWith(ranking)
 
         return candidates
             .filter { it.codec == VideoCodec.H264 && !it.hdr }
@@ -105,10 +102,9 @@ object StreamSelector {
         val bestRole = candidates.minOf { roleRank.indexOf(it.role) }
         return candidates
             .filter { roleRank.indexOf(it.role) == bestRole }
-            .sortedWith(
+            .minWith(
                 compareByDescending<AudioCandidate> { it.bitrate }
                     .thenBy { if (it.codec == AudioCodec.OPUS) 0 else 1 },
             )
-            .first()
     }
 }

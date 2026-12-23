@@ -42,13 +42,7 @@ class PlaybackRepository @Inject constructor(
     /** [preferLocal] false streams even a downloaded video (the video of an audio download). */
     suspend fun resolve(source: String, videoId: String, preferLocal: Boolean = true): PlaybackPlan {
         if (preferLocal) downloads.localPlan(source, videoId)?.let { return it }
-        val d = start(source, videoId)
-        return try {
-            d.await()
-        } catch (e: Exception) {
-            synchronized(inFlight) { inFlight.remove(key(source, videoId)) }
-            throw e
-        }
+        return start(source, videoId).await()
     }
 
     suspend fun switchVideo(source: String, plan: PlaybackPlan.Adaptive, candidateId: String): PlaybackPlan.Adaptive =

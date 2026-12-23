@@ -14,7 +14,6 @@ import com.xblackbytesx.slopstream.data.SubscriptionRepository
 import com.xblackbytesx.slopstream.data.db.AppDatabase
 import com.xblackbytesx.slopstream.data.sync.FakeSyncServer
 import com.xblackbytesx.slopstream.data.sync.MemorySyncStore
-import com.xblackbytesx.slopstream.data.sync.Person
 import com.xblackbytesx.slopstream.data.sync.SyncApi
 import com.xblackbytesx.slopstream.data.sync.SyncEngine
 import com.xblackbytesx.slopstream.data.sync.SyncException

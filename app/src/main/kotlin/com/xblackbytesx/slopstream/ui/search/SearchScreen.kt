@@ -1,5 +1,6 @@
 package com.xblackbytesx.slopstream.ui.search
 
+import com.xblackbytesx.slopstream.ui.components.focusWhenAttached
 import com.xblackbytesx.slopstream.ui.components.listEnd
 
 import androidx.compose.runtime.getValue
@@ -37,6 +38,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,18 +54,17 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -78,15 +79,22 @@ import com.xblackbytesx.slopstream.ui.comments.CommentsGate
 import com.xblackbytesx.slopstream.ui.downloads.DownloadActions
 import com.xblackbytesx.slopstream.ui.downloads.DownloadSheetHost
 import com.xblackbytesx.slopstream.ui.components.ChannelAvatar
+import com.xblackbytesx.slopstream.ui.comments.compact
 import com.xblackbytesx.slopstream.ui.components.EmptyState
-import com.xblackbytesx.slopstream.ui.components.PrimaryButton
+import com.xblackbytesx.slopstream.ui.components.LoadMore
+import com.xblackbytesx.slopstream.ui.components.MenuItem
+import com.xblackbytesx.slopstream.ui.components.VideoListItem
+import com.xblackbytesx.slopstream.ui.components.minWidth
+import com.xblackbytesx.slopstream.ui.components.rowSpacing
+import com.xblackbytesx.slopstream.ui.components.spacing
+import com.xblackbytesx.slopstream.ui.feed.VideoLayoutViewModel
+import com.xblackbytesx.slopstream.data.VideoLayout
 import com.xblackbytesx.slopstream.ui.components.ScreenHeader
 import com.xblackbytesx.slopstream.ui.components.ServiceBar
 import com.xblackbytesx.slopstream.ui.components.VideoMenuActions
 import com.xblackbytesx.slopstream.ui.components.VideoMenuDialog
 import com.xblackbytesx.slopstream.ui.components.VideoTile
 import com.xblackbytesx.slopstream.ui.components.focusLift
-import com.xblackbytesx.slopstream.ui.subscriptions.ChannelResult
 import com.xblackbytesx.slopstream.ui.theme.LocalDims
 import com.xblackbytesx.slopstream.ui.theme.LocalIsTv
 import com.xblackbytesx.slopstream.ui.theme.Palette
@@ -96,7 +104,7 @@ data class SearchNav(
     val play: (VideoRow) -> Unit,
     val playDirect: (VideoRow) -> Unit,
     val openChannel: (VideoRow) -> Unit,
-    val openSubscription: (SubscriptionEntity) -> Unit,
+    val openFollowed: (Channel) -> Unit,
     val signIn: (SourceKey) -> Unit = {},
     val comments: (VideoRow) -> Unit = {},
     /** Null without a sync server (decision 28). */
@@ -108,8 +116,11 @@ interface SearchActions {
     fun play(row: VideoRow, global: Boolean)
     fun menu(row: VideoRow, global: Boolean)
     fun prefetch(row: VideoRow)
-    fun openSubscription(s: SubscriptionEntity)
-    fun toggleSubscribe(c: Channel)
+    fun openChannel(c: Channel)
+    fun subscribe(c: Channel)
+    /** Looks the query up on the service itself, from "Your channels" too. */
+    fun searchAll()
+    fun loadMore()
 }
 
 @Composable
@@ -127,52 +138,69 @@ fun SearchScreen(nav: SearchNav, vm: SearchViewModel = hiltViewModel()) {
     var refocus by remember { mutableIntStateOf(0) }
     LaunchedEffect(refocus) {
         if (refocus == 0 || !isTv) return@LaunchedEffect
-        repeat(20) {
-            withFrameNanos { }
-            if (runCatching { firstPast.requestFocus(FocusDirection.Enter) }.getOrDefault(false)) return@LaunchedEffect
-        }
+        firstPast.focusWhenAttached()
     }
-    val actions = remember(vm, nav) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val actions = remember(vm, nav, keyboard) {
         object : SearchActions {
             override fun play(row: VideoRow, global: Boolean) {
-                vm.keep(fromGlobal = global)
+                vm.keep()
                 lastActivated = tileKey(row, global)
                 if (global) nav.playDirect(row) else nav.play(row)
             }
             override fun menu(row: VideoRow, global: Boolean) {
-                vm.keep(fromGlobal = global)
+                vm.keep()
                 lastActivated = tileKey(row, global)
                 menuFor = row to global
             }
             override fun prefetch(row: VideoRow) = vm.prefetch(row)
-            override fun openSubscription(s: SubscriptionEntity) {
+            override fun openChannel(c: Channel) {
                 vm.keep()
-                nav.openSubscription(s)
+                nav.openFollowed(c)
             }
-            override fun toggleSubscribe(c: Channel) {
-                vm.keep(fromGlobal = true)
-                vm.toggleSubscribe(c)
+            override fun subscribe(c: Channel) {
+                vm.keep()
+                vm.subscribe(c)
             }
+            override fun searchAll() {
+                keyboard?.hide()
+                if (vm.state.value.global) vm.submit() else vm.setLibraryOnly(false)
+                // The button pressed is gone now: focus the search it started (TV).
+                refocus++
+            }
+            override fun loadMore() = vm.loadMore()
         }
     }
 
     val service by vm.service.collectAsStateWithLifecycle()
+    val layout by hiltViewModel<VideoLayoutViewModel>().layout.collectAsStateWithLifecycle()
+    // A phone opens Search ready to type, once: not again when coming back from a video.
+    val field = remember { FocusRequester() }
+    var opened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!isTv && !opened) field.focusWhenAttached()
+        opened = true
+    }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Search", status = "Your channels and the videos in your feeds" + if (state.global) ", plus all of ${state.service.label}" else "")
+        ScreenHeader("Search")
         ServiceBar(service, vm::selectService, nav.signIn)
         SearchBar(
             query = state.query,
-            global = state.global,
+            service = state.service.label.takeIf { state.canSearchGlobal },
+            libraryOnly = !state.global,
             onQuery = vm::setQuery,
-            onGlobal = vm::setGlobal,
+            onLibraryOnly = vm::setLibraryOnly,
             onSubmit = vm::submit,
-            globalService = state.service.label.takeIf { state.canSearchGlobal },
+            fieldFocus = field,
         )
-        RecentSearches(
-            state.suggestions, state.query, typing = state.query.isNotBlank(),
-            onRun = vm::runAgain, onMenu = { pastMenu = it }, firstFocus = firstPast,
-        )
-        SearchResults(state, actions, restoreFocusKey = lastActivated.takeIf { isTv })
+        // On a phone they make way for what was found; on a TV they stay put under the focus.
+        if (isTv || !state.global || state.globalResults == null) {
+            RecentSearches(
+                state.suggestions, state.query, typing = state.query.isNotBlank(),
+                onRun = vm::runAgain, onMenu = { pastMenu = it }, firstFocus = firstPast,
+            )
+        }
+        SearchResults(state, actions, restoreFocusKey = lastActivated.takeIf { isTv }, layout = layout)
     }
 
     menuFor?.let { (row, global) ->
@@ -183,7 +211,7 @@ fun SearchScreen(nav: SearchNav, vm: SearchViewModel = hiltViewModel()) {
                 toggleWatchLater = { vm.toggleWatchLater(row) },
                 toggleWatched = { vm.toggleWatched(row) },
                 // A channel page only knows followed channels' cached videos.
-                openChannel = if (global) null else ({ nav.openChannel(row) }),
+                openChannel = if (global && row.channelId !in state.followed) null else ({ nav.openChannel(row) }),
                 comments = if (commentsGate.offers(row.source)) ({ nav.comments(row) }) else null,
                 download = downloads.menu(row.source, row.remoteId, row.title),
                 playOn = nav.playOn?.takeIf { row.kind != VideoKind.SHORT.name }?.let { send -> { send(row) } },
@@ -207,12 +235,13 @@ fun SearchScreen(nav: SearchNav, vm: SearchViewModel = hiltViewModel()) {
 @Composable
 fun SearchBar(
     query: String,
-    global: Boolean,
+    /** The service "All" searches; null for one without a search of its own, which has no scopes. */
+    service: String?,
+    libraryOnly: Boolean,
     onQuery: (String) -> Unit,
-    onGlobal: (Boolean) -> Unit,
+    onLibraryOnly: (Boolean) -> Unit,
     onSubmit: () -> Unit,
-    /** The service the toggle searches; null hides it (a service without its own search). */
-    globalService: String? = "YouTube",
+    fieldFocus: FocusRequester = remember { FocusRequester() },
 ) {
     val dims = LocalDims.current
     val isTv = LocalIsTv.current
@@ -230,118 +259,165 @@ fun SearchBar(
             value = query,
             onValueChange = onQuery,
             singleLine = true,
-            placeholder = { Text("Channel or video title") },
+            placeholder = { Text(if (libraryOnly || service == null) "Search your channels" else "Search $service", maxLines = 1) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = if (query.isNotEmpty()) ({ ActionIcon(Icons.Filled.Clear, "Clear", { onQuery("") }) }) else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = {
                 onSubmit()
-                if (isTv) leave(FocusDirection.Down)
+                if (isTv) leave(FocusDirection.Down) else focus.clearFocus()
             }),
-            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Palette.Accent),
-            modifier = modifier.widthIn(max = 640.dp).tvLeavesOnUpDown(),
+            shape = CircleShape,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Palette.Accent,
+                unfocusedBorderColor = Color.Transparent,
+                focusedContainerColor = Palette.Surface,
+                unfocusedContainerColor = Palette.Surface,
+            ),
+            modifier = modifier.widthIn(max = 640.dp).focusRequester(fieldFocus).tvLeavesOnUpDown(),
         )
     }
-    val controls: @Composable () -> Unit = controls@{
-        if (globalService == null) return@controls
-        ToggleChip(selected = global, onClick = { onGlobal(!global) }, label = "Also search $globalService", checkWhenSelected = true)
-        if (global) PrimaryButton("Search", onSubmit, enabled = query.isNotBlank())
+    val scopes: @Composable () -> Unit = scopes@{
+        if (service == null) return@scopes
+        ToggleChip(selected = !libraryOnly, onClick = { onLibraryOnly(false) }, label = "All")
+        ToggleChip(selected = libraryOnly, onClick = { onLibraryOnly(true) }, label = "Your channels")
     }
-    val spacing = Arrangement.spacedBy(12.dp)
+    val spacing = Arrangement.spacedBy(8.dp)
     val padding = Modifier.padding(horizontal = dims.gutter).padding(bottom = 12.dp)
-    // One line on a TV; on a phone the field gets the full width and the toggle goes under it.
+    // One line on a TV; on a phone the field gets the full width and the scopes go under it.
     if (LocalIsTv.current) {
         Row(padding, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spacing) {
             field(Modifier.weight(1f))
-            controls()
+            scopes()
         }
     } else {
         Column(padding, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             field(Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spacing) { controls() }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = spacing) { scopes() }
         }
     }
 }
 
 @Composable
-fun SearchResults(state: SearchState, actions: SearchActions, restoreFocusKey: String? = null) {
+fun SearchResults(
+    state: SearchState,
+    actions: SearchActions,
+    restoreFocusKey: String? = null,
+    /** Phones' choice (decision 36), as on every other list; TVs ignore it. */
+    layout: VideoLayout = VideoLayout.LARGE,
+) {
     val dims = LocalDims.current
     val restore = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         if (restoreFocusKey == null) return@LaunchedEffect
         // The grid keeps its scroll position itself; the tile is laid out a frame or more later.
-        repeat(20) {
-            withFrameNanos { }
-            if (runCatching { restore.requestFocus(FocusDirection.Enter) }.getOrDefault(false)) return@LaunchedEffect
-        }
+        restore.focusWhenAttached()
     }
-    val channels = state.channels
-    val global = state.globalResults
-    if (channels == null && global == null) {
-        EmptyState(
-            "Search your library",
-            "Type a channel name or words from a video title." +
-                if (state.canSearchGlobal) " Turn on “Also search ${state.service.label}” to look beyond the channels you follow." else "",
-        )
+    val service = state.service.label
+    val query = state.query.trim()
+    val found = state.globalResults.takeIf { state.global }
+    if (query.isEmpty() || (!state.global && state.channels == null)) {
+        // Earlier searches say enough on their own.
+        if (state.suggestions.isEmpty()) {
+            EmptyState(
+                if (state.global) "Search $service" else "Search your channels",
+                if (state.global) "Find any video or channel." else "Finds the channels you follow, their videos and what you saved to Watch later.",
+            )
+        }
         return
     }
     val gridState = rememberLazyGridState()
+    // Another search starts at its top; coming back from a video does not.
+    val shownKey = if (state.global) found?.query else "your channels"
+    var topFor by rememberSaveable { mutableStateOf(shownKey) }
+    LaunchedEffect(shownKey) {
+        if (shownKey != topFor) gridState.scrollToItem(0)
+        topFor = shownKey
+    }
+    val shape = if (LocalIsTv.current) VideoLayout.LARGE else layout
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(dims.tileMinWidth),
+        columns = GridCells.Adaptive(shape.minWidth(dims)),
         state = gridState,
         modifier = Modifier.fillMaxSize().tvBackToTop(gridState),
         contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, top = 4.dp, bottom = listEnd()),
-        horizontalArrangement = Arrangement.spacedBy(dims.gridSpacing),
-        verticalArrangement = Arrangement.spacedBy(dims.gridSpacing),
+        horizontalArrangement = Arrangement.spacedBy(shape.spacing(dims)),
+        verticalArrangement = Arrangement.spacedBy(shape.rowSpacing(dims)),
     ) {
-        if (channels != null) {
-            if (channels.isNotEmpty()) {
-                section("Your channels", channels.size)
-                // One scrolling row, so matching channels never push the videos off screen.
-                item(key = "subs", span = { GridItemSpan(maxLineSpan) }) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(dims.gridSpacing)) {
-                        items(channels.take(MAX_CHANNELS), key = { "${it.source}:${it.remoteId}" }) { s ->
-                            SubscribedChannelCard(s) { actions.openSubscription(s) }
-                        }
+        if (state.global && found == null) searchAll("Search $service for “$query”", actions)
+        val mine = state.channels.orEmpty()
+        channels(mine, found?.channels.orEmpty(), state, actions)
+        when {
+            !state.global -> {
+                if (state.library.isNotEmpty()) {
+                    section("Videos")
+                    tiles(state.library, global = false, shape, actions, restore, restoreFocusKey)
+                } else if (mine.isEmpty()) {
+                    note("Nothing from your channels matches.")
+                    if (state.canSearchGlobal) searchAll("Search all of $service for “$query”", actions)
+                } else {
+                    note("None of their recent videos match.")
+                }
+            }
+            found == null -> Unit
+            found.loading -> item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
+                Row(Modifier.fillMaxWidth().padding(32.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator(color = Palette.Accent) }
+            }
+            else -> {
+                found.error?.let {
+                    note("$service search failed: $it")
+                    searchAll("Try again", actions)
+                }
+                if (found.videos.isNotEmpty()) {
+                    section("Videos")
+                    tiles(found.videos, global = true, shape, actions, restore, restoreFocusKey)
+                    item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
+                        val done = found.next == null
+                        LoadMore(
+                            label = when {
+                                found.loadingMore -> "Loading more…"
+                                done -> "That's everything"
+                                found.moreError != null -> "Try again"
+                                else -> "Load more"
+                            },
+                            loading = found.loadingMore, done = done, error = found.moreError,
+                            icon = Icons.Filled.ExpandMore, onLoad = actions::loadMore,
+                        )
                     }
+                } else if (found.error == null) {
+                    note("No videos found on $service.")
                 }
             }
-            section("In your library", state.library.size)
-            if (state.library.isEmpty()) {
-                note(if (channels.isEmpty()) "Nothing you follow matches." else "No cached videos match.")
-            } else {
-                tiles(state.library, global = false, actions, restore, restoreFocusKey)
-            }
-        }
-        if (global != null) {
-            section(state.service.label, null)
-            when {
-                global.loading -> item(key = "yt-loading", span = { GridItemSpan(maxLineSpan) }) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator(color = Palette.Accent) }
-                }
-                else -> {
-                    global.error?.let { note("${state.service.label} search failed: $it") }
-                    items(global.channels.take(MAX_GLOBAL_CHANNELS), key = { "ytc:${it.remoteId}" }, span = { GridItemSpan(maxLineSpan) }) { c ->
-                        ChannelResult(c, c.remoteId in state.subscribed) { actions.toggleSubscribe(c) }
-                    }
-                    tiles(global.videos, global = true, actions, restore, restoreFocusKey)
-                    if (global.error == null && global.channels.isEmpty() && global.videos.isEmpty()) note("Nothing found on ${state.service.label}.")
-                }
-            }
-        } else if (state.global && state.query.isNotBlank()) {
-            note("Press Search to look on ${state.service.label} too.")
         }
     }
 }
 
-private fun LazyGridScope.section(title: String, count: Int?) {
+/** One scrolling row, so matching channels never push the videos off screen: followed ones first. */
+private fun LazyGridScope.channels(mine: List<SubscriptionEntity>, found: List<Channel>, state: SearchState, actions: SearchActions) {
+    val known = mine.mapTo(HashSet()) { it.remoteId }
+    val others = found.filter { it.remoteId !in known }
+    if (mine.isEmpty() && others.isEmpty()) return
+    section("Channels")
+    item(key = "channels", span = { GridItemSpan(maxLineSpan) }) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(mine.take(MAX_CHANNELS), key = { it.remoteId }) { s ->
+                val channel = Channel(state.service, s.remoteId, s.name, "", s.avatarUrl)
+                ChannelCard(channel, followed = true, favorite = s.favorite) { actions.openChannel(channel) }
+            }
+            items(others, key = { it.remoteId }) { c ->
+                val followed = c.remoteId in state.followed
+                ChannelCard(c, followed, favorite = false) { if (followed) actions.openChannel(c) else actions.subscribe(c) }
+            }
+        }
+    }
+}
+
+private fun LazyGridScope.searchAll(label: String, actions: SearchActions) {
+    item(key = "search-all", span = { GridItemSpan(maxLineSpan) }) { MenuItem(Icons.Filled.Search, label) { actions.searchAll() } }
+}
+
+private fun LazyGridScope.section(title: String) {
     item(key = "section:$title", span = { GridItemSpan(maxLineSpan) }) {
-        Text(
-            if (count == null) title else "$title · $count",
-            style = MaterialTheme.typography.titleMedium,
-            color = Palette.TextDim,
-            modifier = Modifier.padding(top = 12.dp),
-        )
+        Text(title, style = MaterialTheme.typography.titleMedium, color = Palette.TextDim, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
@@ -351,38 +427,50 @@ private fun LazyGridScope.note(text: String) {
     }
 }
 
-/** A video can show in both sections, so the section is part of the key. */
+/** A video can show in both scopes, so the scope is part of the key. */
 private fun tileKey(row: VideoRow, global: Boolean) = (if (global) "global:" else "lib:") + "${row.source}:${row.remoteId}"
 
-private fun LazyGridScope.tiles(rows: List<VideoRow>, global: Boolean, actions: SearchActions, restore: FocusRequester, restoreKey: String?) {
+private fun LazyGridScope.tiles(
+    rows: List<VideoRow>,
+    global: Boolean,
+    shape: VideoLayout,
+    actions: SearchActions,
+    restore: FocusRequester,
+    restoreKey: String?,
+) {
     items(rows, key = { tileKey(it, global) }) { row ->
-        VideoTile(
-            row = row,
-            onClick = { actions.play(row, global) },
-            onMenu = { actions.menu(row, global) },
-            modifier = if (tileKey(row, global) == restoreKey) Modifier.focusRequester(restore) else Modifier,
-            onFocusSettled = { actions.prefetch(row) },
-        )
+        if (shape == VideoLayout.LIST) {
+            VideoListItem(row, onClick = { actions.play(row, global) }, onMenu = { actions.menu(row, global) })
+        } else {
+            VideoTile(
+                row = row,
+                onClick = { actions.play(row, global) },
+                onMenu = { actions.menu(row, global) },
+                modifier = if (tileKey(row, global) == restoreKey) Modifier.focusRequester(restore) else Modifier,
+                onFocusSettled = { actions.prefetch(row) },
+                compact = shape == VideoLayout.GRID,
+            )
+        }
     }
 }
 
+/** A followed channel opens; any other is subscribed to with one press, and opens after that. */
 @Composable
-private fun SubscribedChannelCard(s: SubscriptionEntity, onClick: () -> Unit) {
+private fun ChannelCard(c: Channel, followed: Boolean, favorite: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(LocalDims.current.corner)
     Column(
         Modifier
-            .width(128.dp)
+            .width(124.dp)
             .focusLift(interaction, shape)
             .clip(shape)
-            .background(Palette.Surface)
             .clickable(interactionSource = interaction, indication = ripple(), onClick = onClick)
-            .padding(vertical = 14.dp, horizontal = 8.dp),
+            .padding(vertical = 10.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
-            ChannelAvatar(s.name, s.avatarUrl, 56.dp)
-            if (s.favorite) {
+            ChannelAvatar(c.name, c.avatarUrl, 64.dp)
+            if (favorite) {
                 Icon(
                     Icons.Filled.Star, "Favorite", tint = Palette.Accent,
                     modifier = Modifier.align(Alignment.BottomEnd).size(18.dp).background(Palette.Surface, CircleShape).padding(2.dp),
@@ -390,9 +478,18 @@ private fun SubscribedChannelCard(s: SubscriptionEntity, onClick: () -> Unit) {
             }
         }
         Spacer(Modifier.size(8.dp))
-        Text(s.name, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(c.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Tells the real channel from its imitators.
+        c.subscriberCount?.let {
+            Text("${compact(it)} subscribers", style = MaterialTheme.typography.labelSmall, color = Palette.TextDim, maxLines = 1)
+        }
+        Text(
+            if (followed) "Subscribed" else "Subscribe",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (followed) Palette.TextDim else Palette.Accent,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 
 private const val MAX_CHANNELS = 24
-private const val MAX_GLOBAL_CHANNELS = 6

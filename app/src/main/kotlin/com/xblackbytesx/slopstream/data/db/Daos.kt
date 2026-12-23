@@ -186,7 +186,9 @@ interface FeedDao {
 
     /**
      * Merges one channel's fresh items. Existing rows keep a known duration when the new
-     * fetch has none (RSS never carries durations). For [completeKinds] the fresh list is the
+     * fetch has none (RSS never carries durations), and the better known date: the channel tabs
+     * (used when RSS fails) say "3 days ago" or nothing, which must not replace an exact date or
+     * send a dateless Short to the top again. For [completeKinds] the fresh list is the
      * whole truth, so cached items of those kinds that it lacks are dropped (an ended stream).
      */
     @Transaction
@@ -196,13 +198,20 @@ interface FeedDao {
             when {
                 old == null -> new
                 // A refresh that meets an archived item leaves it archived (never pruned).
-                else -> new.copy(durationSec = new.durationSec ?: old.durationSec, archived = old.archived || new.archived)
+                else -> new.copy(durationSec = new.durationSec ?: old.durationSec, archived = old.archived || new.archived).withDateOf(old)
             }
         }
         upsert(merged)
         completeKinds.forEach { kind -> deleteMissing(source, channelId, kind, fresh.filter { it.kind == kind }.map { it.remoteId }) }
         fresh.map { it.kind }.distinct().forEach { prune(source, channelId, it, keepPerKind) }
     }
+}
+
+/** [old]'s date unless this one is exact, or at least better known (a guess after no date). */
+private fun FeedItemEntity.withDateOf(old: FeedItemEntity): FeedItemEntity {
+    fun FeedItemEntity.known() = if (dateUnknown) 0 else if (dateApproximate) 1 else 2
+    if (known() == 2 || known() > old.known()) return this
+    return copy(publishedAt = old.publishedAt, dateApproximate = old.dateApproximate, dateUnknown = old.dateUnknown)
 }
 
 @Dao
@@ -382,9 +391,10 @@ interface SyncDao {
 object LibrarySearch {
     const val LIMIT = 120
     private const val MAX_WORDS = 6
+    private val SPACES = Regex("\\s+")
 
     fun words(query: String): List<String> =
-        query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.distinct().take(MAX_WORDS)
+        query.trim().split(SPACES).filter { it.isNotEmpty() }.distinct().take(MAX_WORDS)
 
     private fun like(word: String) = "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
@@ -455,7 +465,4 @@ interface DownloadDao {
 
     @Query("DELETE FROM download WHERE source = :source AND remoteId = :remoteId")
     suspend fun delete(source: String, remoteId: String)
-
-    @Query("DELETE FROM download")
-    suspend fun deleteAll()
 }

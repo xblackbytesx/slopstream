@@ -5,7 +5,7 @@ import com.xblackbytesx.slopstream.core.SourceKey
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Every service the app knows, YouTube first. Sauce+ registers here later. */
+/** Every service the app knows, YouTube first. */
 @Singleton
 class Sources @Inject constructor(all: Set<@JvmSuppressWildcards ContentSource>) {
     constructor(vararg all: ContentSource) : this(all.toSet())

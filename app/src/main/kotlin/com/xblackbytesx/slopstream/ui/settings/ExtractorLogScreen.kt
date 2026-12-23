@@ -82,9 +82,8 @@ private fun Summary(s: ExtractorStats) {
         append(", NewPipe fallback ${s.fallbacks}")
         if (s.failed > 0) append(", failed ${s.failed}")
         append(".")
-        s.oursMedianMs?.let { append(" Ours takes $it ms (median)") }
-        s.fallbackMedianMs?.let { append("; a fallback $it ms in all") }
-        append(".")
+        val times = listOfNotNull(s.oursMedianMs?.let { "ours takes $it ms" }, s.fallbackMedianMs?.let { "a fallback $it ms in all" })
+        if (times.isNotEmpty()) append(" Median: " + times.joinToString("; ") + ".")
         if (s.paths.isNotEmpty()) append(" Paths: " + s.paths.entries.joinToString { "${it.key} ${it.value}" } + ".")
     }
     Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim)

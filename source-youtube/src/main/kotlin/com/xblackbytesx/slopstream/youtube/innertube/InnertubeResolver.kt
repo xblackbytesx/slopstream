@@ -198,11 +198,11 @@ class InnertubeResolver(
             }
         }
 
-        /** The device's best stream and the original audio, each with its own DASH manifest. */
         /** Whole files with a known layout: what a byte-range player or download reads. */
         private fun wholeFiles(r: PlayerResponse) =
             r.formats.filter { !it.otf && !it.drc && it.initRange != null && it.indexRange != null && it.contentLength != null }
 
+        /** The device's best stream and the original audio, each with its own DASH manifest. */
         fun adaptive(r: PlayerResponse, profile: DeviceProfile?, prefs: PlaybackPrefs?, forced: String?): PlaybackPlan.Adaptive? {
             val files = wholeFiles(r)
             val videos = files.filter { it.isVideo }.associateBy { videoCandidate(it) }
@@ -248,7 +248,7 @@ class InnertubeResolver(
         }
 
         private fun probe(url: String): Int {
-            val length = Regex("[?&]clen=(\\d+)").find(url)?.groupValues?.get(1)?.toLongOrNull() ?: return -1
+            val length = CONTENT_LENGTH.find(url)?.groupValues?.get(1)?.toLongOrNull() ?: return -1
             val s = StreamRequests.shape(url, position = length * 3 / 4, length = PROBE_BYTES, requestNumber = 0)
             val request = Request.Builder().url(s.url).apply { s.headers.forEach { (k, v) -> header(k, v) } }
                 .post(s.body.toRequestBody()).build()
@@ -328,6 +328,7 @@ class InnertubeResolver(
     )
 
     private companion object {
+        val CONTENT_LENGTH = Regex("[?&]clen=(\\d+)")
         const val PROBE_BYTES = 1_024L
     }
 }

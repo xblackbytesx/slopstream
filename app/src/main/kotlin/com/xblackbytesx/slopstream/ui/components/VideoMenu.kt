@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
@@ -18,6 +20,7 @@ import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RemoveDone
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +38,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.xblackbytesx.slopstream.core.VideoKind
 import com.xblackbytesx.slopstream.data.db.VideoRow
 import com.xblackbytesx.slopstream.ui.downloads.DownloadMenu
 import com.xblackbytesx.slopstream.ui.theme.Palette
@@ -57,12 +61,14 @@ data class VideoMenuActions(
 fun VideoMenuDialog(row: VideoRow, actions: VideoMenuActions, onDismiss: () -> Unit) {
     val first = remember { FocusRequester() }
     val guard = remember { HeldKeyGuard() }
+    val share = shareAction(row.source, row.remoteId, row.title, short = row.kind == VideoKind.SHORT.name)
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
                 .onPreviewKeyEvent { guard.consumes(it.type, it.nativeKeyEvent.repeatCount) }
                 .width(380.dp)
                 .background(Palette.Surface, RoundedCornerShape(20.dp))
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -88,6 +94,9 @@ fun VideoMenuDialog(row: VideoRow, actions: VideoMenuActions, onDismiss: () -> U
             }
             actions.download?.let { d ->
                 MenuItem(d.icon, d.label) { onDismiss(); d.onClick() }
+            }
+            share?.let { open ->
+                MenuItem(Icons.Filled.Share, "Share") { onDismiss(); open() }
             }
             actions.openChannel?.let { open ->
                 MenuItem(Icons.Filled.AccountCircle, "Go to ${row.channelName}") { onDismiss(); open() }

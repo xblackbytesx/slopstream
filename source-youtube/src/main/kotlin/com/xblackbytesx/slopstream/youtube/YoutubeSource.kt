@@ -8,6 +8,8 @@ import com.xblackbytesx.slopstream.core.CommentsPage
 import com.xblackbytesx.slopstream.core.ContentSource
 import com.xblackbytesx.slopstream.core.DownloadOffer
 import com.xblackbytesx.slopstream.core.DownloadStream
+import com.xblackbytesx.slopstream.core.HtmlText
+import com.xblackbytesx.slopstream.core.SearchPage
 import com.xblackbytesx.slopstream.core.SourceBlockedException
 import com.xblackbytesx.slopstream.core.SourceCapabilities
 import com.xblackbytesx.slopstream.core.SourceException
@@ -18,7 +20,6 @@ import com.xblackbytesx.slopstream.core.VideoKind
 import com.xblackbytesx.slopstream.core.playback.DeviceProfile
 import com.xblackbytesx.slopstream.core.playback.PlaybackPlan
 import com.xblackbytesx.slopstream.core.playback.PlaybackPrefs
-import com.xblackbytesx.slopstream.core.playback.StreamSelector
 import com.xblackbytesx.slopstream.youtube.innertube.InnertubeResolver
 import com.xblackbytesx.slopstream.youtube.innertube.OwnExtractor
 import com.xblackbytesx.slopstream.youtube.innertube.ResolveReport
@@ -102,15 +103,25 @@ class YoutubeSource(
     }
 
     /** Shorts come back marked as such; live and upcoming the same way the channel tabs do. */
-    override suspend fun searchVideos(query: String): List<VideoItem> = io {
+    override suspend fun searchVideos(query: String, from: SearchPage.Cursor?): SearchPage = io {
         val handler = service.searchQHFactory.fromQuery(query, listOf(YoutubeSearchQueryHandlerFactory.VIDEOS), "")
-        SearchInfo.getInfo(service, handler).relatedItems
-            .filterIsInstance<StreamInfoItem>()
-            .mapNotNull { item ->
-                val channelId = item.uploaderUrl?.let(YoutubeIds::channelIdFrom) ?: return@mapNotNull null
-                item.toVideoItem(channelId, item.uploaderName.orEmpty(), VideoKind.VIDEO)
-            }
+        val at = from?.handle as? Page
+        if (at == null) {
+            val first = SearchInfo.getInfo(service, handler)
+            searchPage(first.relatedItems, first.nextPage)
+        } else {
+            val more = SearchInfo.getMoreItems(service, handler, at)
+            searchPage(more.items, more.nextPage)
+        }
     }
+
+    private fun searchPage(found: List<*>, next: Page?) = SearchPage(
+        found.filterIsInstance<StreamInfoItem>().mapNotNull { item ->
+            val channelId = item.uploaderUrl?.let(YoutubeIds::channelIdFrom) ?: return@mapNotNull null
+            item.toVideoItem(channelId, item.uploaderName.orEmpty(), VideoKind.VIDEO)
+        },
+        next?.takeIf { Page.isValid(it) }?.let(SearchPage::Cursor),
+    )
 
     override suspend fun resolveChannel(input: String): Channel = io {
         val s = input.trim()
@@ -312,7 +323,7 @@ class YoutubeSource(
         // Shown at about 40 dp: the smallest rendition that is still sharp.
         avatarUrl = c.uploaderAvatars.filter { it.url.isNotBlank() }
             .let { all -> all.filter { it.height >= 88 }.minByOrNull { it.height } ?: all.maxByOrNull { it.height } }?.url,
-        text = CommentText.plain(c.commentText.content.orEmpty()),
+        text = HtmlText.plain(c.commentText.content.orEmpty()),
         likes = c.likeCount.takeIf { it >= 0 },
         published = c.textualUploadDate?.takeIf { it.isNotBlank() },
         replyCount = c.replyCount.coerceAtLeast(0),

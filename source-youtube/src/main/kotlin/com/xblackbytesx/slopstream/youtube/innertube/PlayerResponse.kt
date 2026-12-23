@@ -51,7 +51,6 @@ data class PlayerResponse(
         val otf: Boolean,
         val hdr: Boolean,
         val audioChannels: Int,
-        val audioSampleRate: Int,
         val audioTrackId: String?,
         /** From `xtags` `acont`: original, dubbed, dubbed-auto, descriptive, secondary. */
         val audioContent: String?,
@@ -90,11 +89,13 @@ data class PlayerResponse(
             )
         }
 
+        private val CODECS = Regex("codecs=\"([^\"]+)\"")
+
         private fun format(f: JsonObject, cpn: String): Format? {
             // A signatureCipher (no plain url) needs the web player's JavaScript: not this client.
             val url = f.str("url") ?: return null
             val mime = f.str("mimeType").orEmpty()
-            val codecs = Regex("codecs=\"([^\"]+)\"").find(mime)?.groupValues?.get(1).orEmpty()
+            val codecs = CODECS.find(mime)?.groupValues?.get(1).orEmpty()
             val transfer = f.obj("colorInfo")?.str("transferCharacteristics").orEmpty()
             val audioTrack = f.obj("audioTrack")
             return Format(
@@ -112,7 +113,6 @@ data class PlayerResponse(
                 otf = f.str("type") == "FORMAT_STREAM_TYPE_OTF",
                 hdr = "SMPTEST2084" in transfer || "ARIB_STD_B67" in transfer || "HDR" in f.str("qualityLabel").orEmpty(),
                 audioChannels = f.int("audioChannels") ?: 2,
-                audioSampleRate = f.str("audioSampleRate")?.toIntOrNull() ?: 0,
                 audioTrackId = audioTrack?.str("id"),
                 audioContent = f.str("xtags")?.let(::audioContent),
                 audioDefault = audioTrack?.bool("audioIsDefault") == true,

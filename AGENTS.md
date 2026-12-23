@@ -8,7 +8,7 @@ subscriptions, never bypassing payment), then an optional sync server.
 This is the only agent instruction file. Keep it current when decisions change, and keep it
 honest about what is built versus planned.
 
-## Status (2026-10-23)
+## Status (as first built, 2026-10-23; later work is in its decision)
 
 Built: scaffold, `:core`, `:source-youtube`, app with Videos / Shorts / Watch later /
 Subscriptions / Channel / Settings / Device check / Player / Shorts player, imports, LAN
@@ -100,6 +100,8 @@ A new service is a new JVM module implementing `ContentSource`, registered in
    the provider is insurance for the web client. Devices without WebView return null.
 10. **TV import** without a file picker: `LanImportServer` serves one page on port
     8765-8767 while the Import screen is open. Upload only, 50 MB cap, nothing else served.
+    Requests whose `Host` or `Origin` is not that page are refused (another website in the same
+    browser, DNS rebinding); each connection runs on its own, uploads one at a time.
 11. **Frame-rate matching** via `preferredDisplayModeId` (works on Android 11 / Shield):
     exact rate first, else the fewest-repeat multiple, closest fit. Reset when the player
     closes.
@@ -142,14 +144,13 @@ A new service is a new JVM module implementing `ContentSource`, registered in
       66), absent for unwatched posts.
     - Open: sub-channel filtering on the creator page; showing Floatplane's own progress.
 
-14. **Search** (2026-10-22): one Search screen (top of the TV rail; a header icon on phones,
-    whose bottom bar stays at five). The library is searched as you type: followed channels by
-    name (case and accent insensitive) and the titles and channel names of cached feed items
-    and Watch later (`LibrarySearch`, every word must match, `%`/`_` literal). "Also search
-    YouTube" is off on every visit and never saved; when on, YouTube's channel and video search
-    runs only on submit, never per keystroke. YouTube results play in the regular player
-    (never the Shorts pager, which only pages the Shorts feed) and offer no channel page,
-    which only knows followed channels.
+14. **Search** (2026-10-22; what it searches: decision 38): one Search screen (top of the TV
+    rail; a header icon on phones, whose bottom bar stays at five). The library matches as you
+    type: followed channels by name (case and accent insensitive) and the titles and channel
+    names of cached feed items and Watch later (`LibrarySearch`, every word must match, `%`/`_`
+    literal). YouTube results play in the regular player (never the Shorts pager, which only
+    pages the Shorts feed) and offer a channel page only for followed channels, the only ones
+    it knows.
 15. **Favorite channels**: `subscription.favorite` (schema 2, synced like the rest of the row:
     toggling bumps `updatedAt`). Favorites are pinned in their own section at the top of
     Subscriptions and refreshed first. The Subscriptions page has a name filter. Schema
@@ -203,7 +204,10 @@ A new service is a new JVM module implementing `ContentSource`, registered in
     - **When** (`SyncScheduler`): coming to the front, every minute while in front, 5 s after
       a local change, after a sign-in or sign-out. Never in the background.
     - **Connecting**: the address must be https (plain http only to a LAN address, with a
-      warning). Pair with a code shown on the device, or paste a token (phones). Merge
+      warning). Android blocks plain http by default and cannot allow it for "LAN addresses", so
+      `network_security_config.xml` allows it and `HomeOnlyCleartext` (`data/HttpRules.kt`)
+      refuses it to every other host, on every redirect hop (2026-12-23; before that such a
+      server could not connect at all). Pair with a code shown on the device, or paste a token (phones). Merge
       (default: everything here goes up with base rev 0) or replace (the one hard delete,
       chosen by the user). Disconnecting keeps the library and the sign-ins.
     - **Sessions**: a WebView sign-in queues a PUT (`SyncConfig.pending`) so a failed upload
@@ -232,7 +236,7 @@ A new service is a new JVM module implementing `ContentSource`, registered in
     big, stale and mostly unread.
     - `ContentSource.comments(videoId, cursor)` with `SourceCapabilities.hasComments`; YouTube
       through NewPipeExtractor's `CommentsInfo` (pages, replies, pinned, hearted), the text made
-      plain by `CommentText`. YouTube's own order: it ranks within one video, never the feeds.
+      plain by `HtmlText`. YouTube's own order: it ranks within one video, never the feeds.
     - Opened from the player (More, Comments: the Comments tab of the side panel, decision 31)
       or the video menu (`CommentsRoute`).
     - `CommentsLoader` holds pages in memory only, loads the first page when opened and the
@@ -350,6 +354,13 @@ A new service is a new JVM module implementing `ContentSource`, registered in
       onCreate or onStartCommand (which also makes it the service again). Never strip Media3's
       `intent.uid` extra to dodge the check: an instance that gets a foreground start without
       calling startForeground crashes.
+    - Second way into that same "stale start intent", found 2026-12-23 from the user's exact
+      steps (pause for a while, play again without closing the app, screen off, stops in 1-3 s):
+      Android destroys the service while paused, but Media3 never disconnects a destroyed
+      instance's notification controller from a session that lives on. The next play made the
+      dead instance ask to start itself and the live one stopped. Rule: `PlaybackService.onDestroy`
+      removes its sessions. Reproduced and covered offline
+      (`aServiceAndroidStoppedStaysOutOfTheNextPlay`); not yet confirmed on the phone.
     - Audio-only plays hold ExoPlayer's local wake lock while playing (`WAKE_MODE_LOCAL`).
     - More, "Watch the video" streams the video from the same position; a retry or 403
       recovery keeps streaming instead of falling back to the download.
@@ -495,7 +506,7 @@ A new service is a new JVM module implementing `ContentSource`, registered in
       `shortDescription` (the whole text, despite the name) and `viewCount`; NewPipe's
       `StreamInfo.description` is HTML, Floatplane's post `text` too (per the community spec,
       unverified live), both made plain by `HtmlText` in `:core` (paragraphs, bullets, shortened
-      link text replaced by the address; `CommentText` uses it as well).
+      link text replaced by the address; comments use it as well).
     - A download saves it beside its files (`<base>.txt`, removed with them), so it reads offline.
     - **Shown** (`DescriptionText`, pure): title, then channel, the tile's date and views, then
       a line at a time, each focusable on TV so the remote scrolls. A line that starts or ends
@@ -512,9 +523,9 @@ A new service is a new JVM module implementing `ContentSource`, registered in
     - **Shown**: an empty field lists the recent ones; typing narrows them to those containing
       every typed word (6 at most), and the one just run keeps the whole row, so nothing moves
       under the focus. Down from the field lands on the newest; Down again reaches the results.
-    - **Scope remembered**: an entry that searched YouTube itself ("Also search YouTube") runs
-      that way again and shows a globe. This is the one way the toggle comes on by itself, and
-      only from an entry that says so; the toggle stays off on every visit (decision 14).
+    - **No scope of its own** (2026-12-23): an entry runs in the scope chosen now (decision 38).
+    - **Phones** (2026-12-23): an empty field shows the newest 12 wrapped over a few lines, and
+      they make way once YouTube's results are in. On TV the row always stays.
     - **Removing is behind a long press** (OK held, or the Menu key), so a stray OK only ever runs
       a search: Search again (focused), Remove, Clear all of this service. The menu swallows the
       held key like the video menu does; focus then goes to the newest chip left.
@@ -600,11 +611,31 @@ A new service is a new JVM module implementing `ContentSource`, registered in
       type) or List (the thumbnail beside up to three lines of title, channel and age). It
       applies to Videos, Watch later, History and channel pages; Shorts and TVs ignore it
       (`VideoGrid(layout)`).
+37. **Share a video** (2026-12-23, the user's call): Share in the video menu and among the
+    player's extras (Shorts too) opens Android's share sheet with the bare link as its text
+    (`shareLink`: `youtu.be/<id>`, `youtube.com/shorts/<id>`, the site's `/post/<id>`), no
+    tracking parameters; the title goes along as the subject. Not on TV, which has nothing to
+    share to, and not for a Floatplane livestream, which has no post. The sheet opens with
+    `FLAG_ACTIVITY_NO_USER_ACTION`, or Android 11 would shrink the video to picture-in-picture.
+38. **Search covers all of YouTube** (2026-12-23, the user's call; it was the library first with
+    an "Also search YouTube" switch). Two scopes under the field: **All** (every visit starts
+    there, never saved) and **Your channels** (the library, live as you type). A service without
+    a search of its own (Floatplane, Sauce+) shows no scopes and searches the library.
+    - YouTube is asked only on submit: the keyboard's search key, the "Search YouTube for …" row
+      shown while typing, a recent search, or switching to All with a query. Never per keystroke.
+    - **One row of channels**, followed ones that match first (they show while typing), then
+      YouTube's with their subscriber counts. A followed one opens; another is subscribed to
+      with one press. Search never unsubscribes; the channel page does.
+    - Videos in YouTube's order, a page per press of "Load more" (`ContentSource.searchVideos`
+      with `SearchPage.Cursor`), in the phone's video layout (decision 36).
+    - On TV a pressed button that disappears (search, try again) hands focus to the newest
+      recent search, so it never falls to the rail.
 
 ## Invariants
 
 - **No algorithmic content.** Feeds hold only subscribed channels; ordering is publish date
-  only. The one exception is opt-in: Search's "Also search YouTube" (decision 14).
+  only. The one exception is what the user searches for: Search shows YouTube's own order
+  (decision 38).
 - **Shorts never appear in the Videos feed.** They have their own screen and player.
 - **Last good copy.** A failed or blocked refresh never deletes cached items. A
   `SourceBlockedException` (429/403/bot check) stops the whole run.
@@ -654,6 +685,17 @@ A new service is a new JVM module implementing `ContentSource`, registered in
   (`rememberLocalNetworkRequest`).
 - Screens split ViewModel wiring from stateless pieces where tests need them
   (`AppChrome`, `VideoGrid`, `VideoTile`, `ProfileSummary`).
+
+- **One `OkHttpClient` for the whole app**, with `withHttpRules()`: plain http to LAN addresses
+  only, and a `Cookie` set by hand never follows a redirect to another host (OkHttp drops only
+  `Authorization`). Never build a second client from scratch; use `newBuilder()`.
+- **Cancellation is not a failure.** Around suspending calls use `attempt { }` or rethrow
+  `CancellationException`; plain `runCatching` swallows it.
+- **A feed item keeps its best known date** (`FeedDao.merge`): exact beats a guess ("3 days
+  ago"), a guess beats none, so a refresh through the channel tabs never reorders the feed.
+- **Download errors are of two kinds**: `DownloadFailedException` (a 4xx, an encrypted stream, a
+  full device) fails the row and the queue goes on; any other `IOException`, also as the cause
+  of a `SourceException`, is the network's: the row stays queued and is retried.
 
 ## Bumping NewPipeExtractor
 

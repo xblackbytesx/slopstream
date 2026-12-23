@@ -74,6 +74,7 @@ import com.xblackbytesx.slopstream.ui.search.SearchResults
 import com.xblackbytesx.slopstream.ui.search.SearchState
 import com.xblackbytesx.slopstream.ui.settings.ProfileSummary
 import com.xblackbytesx.slopstream.ui.subscriptions.SubscriptionList
+import com.xblackbytesx.slopstream.ui.theme.LocalIsTv
 import com.xblackbytesx.slopstream.ui.theme.SlopstreamTheme
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
@@ -222,15 +223,17 @@ class ScreenshotTest {
         override fun play(row: VideoRow, global: Boolean) = Unit
         override fun menu(row: VideoRow, global: Boolean) = Unit
         override fun prefetch(row: VideoRow) = Unit
-        override fun openSubscription(s: SubscriptionEntity) = Unit
-        override fun toggleSubscribe(c: Channel) = Unit
+        override fun openChannel(c: Channel) = Unit
+        override fun subscribe(c: Channel) = Unit
+        override fun searchAll() = Unit
+        override fun loadMore() = Unit
     }
 
-    /** An empty field: the earlier searches, the newest first, one also searched YouTube. */
+    /** An empty field: the earlier searches, the newest first, ready to run again. */
     @Composable
     private fun SearchRecent() {
         val recent = listOf(
-            com.xblackbytesx.slopstream.data.PastSearch("yt", "pixel 10 durability", global = true),
+            com.xblackbytesx.slopstream.data.PastSearch("yt", "pixel 10 durability"),
             com.xblackbytesx.slopstream.data.PastSearch("yt", "jerryrig"),
             com.xblackbytesx.slopstream.data.PastSearch("yt", "linus"),
             com.xblackbytesx.slopstream.data.PastSearch("yt", "shield tv pro"),
@@ -239,8 +242,8 @@ class ScreenshotTest {
         val state = SearchState(suggestions = recent)
         AppChrome(current = 0, onSelect = {}) { modifier ->
             Column(modifier) {
-                ScreenHeader("Search", status = "Your channels and the videos in your feeds")
-                SearchBar(state.query, state.global, {}, {}, {})
+                ScreenHeader("Search")
+                SearchBar(state.query, "YouTube", state.libraryOnly, {}, {}, {})
                 com.xblackbytesx.slopstream.ui.search.RecentSearches(state.suggestions, state.query, typing = false, onRun = {}, onMenu = {})
                 SearchResults(state, searchNoop)
             }
@@ -254,10 +257,11 @@ class ScreenshotTest {
     fun phoneSearchRecent() = shot("phone-search-recent", isTv = false) { SearchRecent() }
 
     @Composable
-    private fun Search() {
+    private fun Search(libraryOnly: Boolean = false) {
         val state = SearchState(
             query = "tech",
-            global = true,
+            libraryOnly = libraryOnly,
+            followed = sampleSubscriptions.map { it.remoteId }.toSet(),
             channels = sampleSubscriptions.filter { "Tech" in it.name },
             library = sampleRows.take(3),
             globalResults = GlobalResults(
@@ -269,9 +273,9 @@ class ScreenshotTest {
         )
         AppChrome(current = 0, onSelect = {}) { modifier ->
             Column(modifier) {
-                ScreenHeader("Search", status = "Your channels and the videos in your feeds, plus all of YouTube")
-                SearchBar(state.query, state.global, {}, {}, {})
-                com.xblackbytesx.slopstream.ui.search.RecentSearches(
+                ScreenHeader("Search")
+                SearchBar(state.query, "YouTube", state.libraryOnly, {}, {}, {})
+                if (LocalIsTv.current || libraryOnly) com.xblackbytesx.slopstream.ui.search.RecentSearches(
                     listOf(com.xblackbytesx.slopstream.data.PastSearch("yt", "techlinked")), state.query, typing = true, onRun = {}, onMenu = {},
                 )
                 SearchResults(state, searchNoop)
@@ -294,6 +298,9 @@ class ScreenshotTest {
 
     @Test @Config(qualifiers = PHONE)
     fun phoneSearch() = shot("phone-search", isTv = false) { Search() }
+
+    @Test @Config(qualifiers = PHONE)
+    fun phoneSearchYourChannels() = shot("phone-search-yours", isTv = false) { Search(libraryOnly = true) }
 
     @Test @Config(qualifiers = TV)
     fun tvSubscriptions() = shot("tv-subscriptions", isTv = true) { Subscriptions(filter = "") }

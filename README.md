@@ -32,7 +32,9 @@ for phones, tablets and TVs (Android 11+, including the NVIDIA Shield and Google
 - Download videos (YouTube, Floatplane, Sauce+) to watch offline, in any quality your device plays, or as audio
   only, which plays like a podcast: on with the screen off, with lock-screen controls, a mini
   player while you browse, and resuming where you left off. A Downloads screen shows what they take and deletes them.
-- Search your library, or YouTube itself when you ask for it. Recent searches sit under the search
+- Share a video from its long-press menu or the player (phones and tablets): the plain link,
+  without tracking.
+- Search all of YouTube, or only the channels you follow. Recent searches sit under the search
   field, one press to run again; they stay on the device.
 - The creator's description beside the video, with its chapters as buttons that jump there.
   It comes with the video, so it costs nothing and reads offline for downloads.

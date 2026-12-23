@@ -8,8 +8,10 @@ import com.xblackbytesx.slopstream.floatplane.FloatplaneSource
 import com.xblackbytesx.slopstream.floatplane.SessionAuthorizer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -68,11 +70,12 @@ class SiteSignIn @Inject constructor(
      * Ends the session on the site too, then forgets it here (and, with a sync server, on every
      * device of this person). Account-provided rows (Floatplane) are tombstoned, as they belong
      * to the account; creators picked from a catalog (Sauce+) stay, for the next sign-in.
-     * Either way the service leaves the screens.
+     * Either way the service leaves the screens. Goes on when the screen that asked closes: a
+     * session ended on the site but still stored here would look signed in.
      */
-    suspend fun signOut(key: SourceKey) {
+    suspend fun signOut(key: SourceKey) = withContext(NonCancellable) {
         val source = sites[key]
-        runCatching { source.signOut() }
+        attempt { source.signOut() }
         if (source.capabilities.accountSubscriptions) subscriptions.syncAccount(key, emptyList())
         accounts.clear(key)
         sync.sessionSignedOut(key)

@@ -26,7 +26,6 @@ import kotlin.math.roundToInt
 object FloatplaneMapping {
 
     fun creatorUrl(urlname: String, site: FloatplaneSite = FloatplaneSite.FLOATPLANE) = "${site.baseUrl}/channel/$urlname/home"
-    fun postUrl(postId: String, site: FloatplaneSite = FloatplaneSite.FLOATPLANE) = "${site.baseUrl}/post/$postId"
 
     fun channel(c: CreatorDto, site: FloatplaneSite = FloatplaneSite.FLOATPLANE) = Channel(
         source = site.key,
@@ -77,6 +76,9 @@ object FloatplaneMapping {
     /** The feed id of a creator's livestream: one per creator, replaced when the stream changes. */
     fun liveId(creatorId: String) = LIVE_PREFIX + creatorId
 
+    /** The page of a post on the site; null for a [liveId], which is not a post. */
+    fun postUrl(id: String, site: FloatplaneSite): String? = if (creatorOfLiveId(id) != null) null else "${site.baseUrl}/post/$id"
+
     fun creatorOfLiveId(id: String): String? = id.takeIf { it.startsWith(LIVE_PREFIX) }?.removePrefix(LIVE_PREFIX)
 
     /** The on-air stream as a tile. Dated [now] so it leads the feed while it lasts. */
@@ -91,10 +93,10 @@ object FloatplaneMapping {
         thumbnailUrl = stream.thumbnail?.pick(640),
     )
 
-    /** The video a post plays first: attachment order as the creator arranged it. */
     /** The post's write-up as plain text; Floatplane counts no views. */
     fun details(post: PostDetailDto) = VideoDetails(HtmlText.plain(post.text))
 
+    /** The video a post plays first: attachment order as the creator arranged it. */
     fun firstPlayable(post: PostDetailDto): VideoAttachmentDto? {
         val byId = post.videoAttachments.associateBy { it.id }
         val ordered = post.attachmentOrder.mapNotNull(byId::get) + post.videoAttachments.filter { it.id !in post.attachmentOrder }

@@ -152,6 +152,8 @@ class KeystoreSecretStore @Inject constructor(@ApplicationContext context: Conte
         check(tmp.renameTo(file(name))) { "Could not store the sign-in" }
     }
 
+    /** One at a time: two first uses at once would each make a key, and only the last one stays. */
+    @Synchronized
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }

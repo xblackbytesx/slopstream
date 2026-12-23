@@ -3,8 +3,6 @@ package com.xblackbytesx.slopstream.ui.player
 import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
@@ -19,6 +17,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -36,7 +35,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Comment
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Pause
@@ -94,6 +96,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -114,6 +117,7 @@ import com.xblackbytesx.slopstream.ui.components.MenuItem
 import com.xblackbytesx.slopstream.ui.components.PrimaryButton
 import com.xblackbytesx.slopstream.ui.components.SecondaryButton
 import com.xblackbytesx.slopstream.ui.components.formatPosition
+import com.xblackbytesx.slopstream.ui.components.shareAction
 import com.xblackbytesx.slopstream.ui.components.relativeTime
 import com.xblackbytesx.slopstream.ui.downloads.DownloadActions
 import com.xblackbytesx.slopstream.ui.downloads.DownloadMenu
@@ -246,6 +250,8 @@ fun PlayerChrome(
     val audioOnly = localPlan?.audioOnly == true
     val hasDescription = state.plan?.details?.description?.isNotBlank() == true
 
+    val share = shareAction(state.source, state.videoId, title, short = portraitShorts)
+
     // Everything beyond play, pause and seek. On TV a row of labelled pills under the
     // transport (Down from Play), so every one is a press or two away; on phones under More.
     val extras = buildList {
@@ -258,6 +264,7 @@ fun PlayerChrome(
             else add(PlayerAction(Icons.AutoMirrored.Filled.PlaylistAdd, "Watch later", it.toggle))
         }
         download?.let { add(PlayerAction(it.icon, it.label, it.onClick)) }
+        share?.let { add(PlayerAction(Icons.Filled.Share, "Share", it)) }
         onPlayOn?.let { add(PlayerAction(Icons.Filled.Cast, "Play on…", it)) }
     }
     val qualityLabel = state.plan?.takeIf { it.qualityOptions.size > 1 }?.let { it.chosenQuality?.label ?: "Quality" }
@@ -268,7 +275,7 @@ fun PlayerChrome(
     }
 
     fun poke() { lastInteraction = System.currentTimeMillis(); visible = true }
-    fun togglePlay() { if (player.isPlaying) player.pause() else { if (state.ended) player.seekTo(0); player.play() }; poke() }
+    fun togglePlay() { if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); player.play() }; poke() }
     fun seekBy(ms: Long) {
         val duration = player.duration.takeIf { it != C.TIME_UNSET } ?: return
         player.seekTo((player.currentPosition + ms).coerceIn(0, duration))
@@ -612,7 +619,7 @@ internal fun BottomControls(
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color(0x55000000), 0.7f to Color(0xB3000000), 1f to Color(0xE6000000)))
                 .padding(start = 48.dp, end = 48.dp, top = 56.dp, bottom = 28.dp),
         ) {
-            if (!live) SeekBar(position, buffered, duration, onSeekTo = onSeekTo, onStep = onSeek)
+            if (!live) SeekBar(position, buffered, duration, onSeekTo = onSeekTo, onStep = onSeek, onInteract = onInteract)
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 transport()
@@ -636,7 +643,7 @@ internal fun BottomControls(
             .padding(horizontal = 16.dp, vertical = 20.dp),
     ) {
         if (!live) {
-            SeekBar(position, buffered, duration, onSeekTo = onSeekTo, onStep = onSeek)
+            SeekBar(position, buffered, duration, onSeekTo = onSeekTo, onStep = onSeek, onInteract = onInteract)
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 Text(formatPosition(position), style = MaterialTheme.typography.labelMedium, color = Palette.TextDim)
                 Spacer(Modifier.weight(1f))
@@ -710,10 +717,12 @@ private fun ExpandingAction(icon: ImageVector, label: String, onClick: () -> Uni
 
 /** Focusable on TV (left/right step), draggable and tappable on touch screens. */
 @Composable
-private fun SeekBar(position: Long, buffered: Long, duration: Long, onSeekTo: (Long) -> Unit, onStep: (Long) -> Unit) {
+private fun SeekBar(position: Long, buffered: Long, duration: Long, onSeekTo: (Long) -> Unit, onStep: (Long) -> Unit, onInteract: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val total = duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 1L
+    /** Where the finger holds the knob, as a fraction; the video follows when it lets go. */
+    var dragged by remember { mutableStateOf<Float?>(null) }
     Box(
         Modifier
             .fillMaxWidth()
@@ -731,13 +740,27 @@ private fun SeekBar(position: Long, buffered: Long, duration: Long, onSeekTo: (L
             .pointerInput(total) {
                 detectTapGestures { o -> onSeekTo((o.x / size.width * total).toLong()) }
             }
+            .pointerInput(total) {
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> dragged = o.x / size.width },
+                    onDragEnd = {
+                        dragged?.let { onSeekTo((it * total).toLong()) }
+                        dragged = null
+                    },
+                    onDragCancel = { dragged = null },
+                ) { change, _ ->
+                    dragged = (change.position.x / size.width).coerceIn(0f, 1f)
+                    // Keeps the controls up for as long as the finger moves.
+                    onInteract()
+                }
+            }
             .drawBehind {
                 val h = if (focused) 6.dp.toPx() else 4.dp.toPx()
                 val y = (size.height - h) / 2
                 val r = CornerRadius(h / 2)
                 drawRoundRect(Color(0x40FFFFFF), Offset(0f, y), Size(size.width, h), r)
                 drawRoundRect(Color(0x66FFFFFF), Offset(0f, y), Size(size.width * (buffered.toFloat() / total).coerceIn(0f, 1f), h), r)
-                val px = size.width * (position.toFloat() / total).coerceIn(0f, 1f)
+                val px = size.width * (dragged ?: (position.toFloat() / total)).coerceIn(0f, 1f)
                 drawRoundRect(Palette.Accent, Offset(0f, y), Size(px, h), r)
                 drawCircle(Palette.Accent, radius = if (focused) 9.dp.toPx() else 6.dp.toPx(), center = Offset(px, size.height / 2))
             },
@@ -750,7 +773,7 @@ private fun MoreDialog(items: List<PlayerAction>, onDismiss: () -> Unit) {
     val first = remember { FocusRequester() }
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.width(340.dp).background(Palette.Surface, RoundedCornerShape(20.dp)).padding(20.dp),
+            Modifier.width(340.dp).background(Palette.Surface, RoundedCornerShape(20.dp)).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // The first item takes focus (a keyboard or a remote).

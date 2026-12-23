@@ -15,6 +15,7 @@ import com.xblackbytesx.slopstream.data.ServiceState
 import com.xblackbytesx.slopstream.data.Services
 import com.xblackbytesx.slopstream.data.Sources
 import com.xblackbytesx.slopstream.data.SubscriptionRepository
+import com.xblackbytesx.slopstream.data.attempt
 import com.xblackbytesx.slopstream.data.db.SubscriptionEntity
 import com.xblackbytesx.slopstream.data.importer.Importer
 import com.xblackbytesx.slopstream.data.importer.LanImportServer
@@ -23,6 +24,7 @@ import com.xblackbytesx.slopstream.ui.components.matchesWords
 import com.xblackbytesx.slopstream.youtube.YoutubeIds
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -39,6 +41,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+import okio.buffer
+import okio.source
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -99,7 +103,7 @@ class AddChannelViewModel @Inject constructor(
     private fun loadCatalog() {
         job = viewModelScope.launch {
             _state.update { it.copy(searching = true, error = null) }
-            val result = runCatching { source.catalog() }
+            val result = attempt { source.catalog() }
             val subscribed = subscribedIds(result.getOrDefault(emptyList()))
             _state.update {
                 it.copy(
@@ -134,7 +138,7 @@ class AddChannelViewModel @Inject constructor(
         job = viewModelScope.launch {
             _state.update { it.copy(searching = true, error = null) }
             val direct = q.startsWith("@") || "youtube.com/" in q || "youtu.be/" in q || YoutubeIds.isChannelId(q)
-            val result = runCatching {
+            val result = attempt {
                 if (direct) listOf(source.resolveChannel(q)) else source.searchChannels(q)
             }
             val subscribed = subscribedIds(result.getOrDefault(emptyList()))
@@ -194,34 +198,43 @@ class ImportViewModel @Inject constructor(
 
     fun importUri(uri: Uri) {
         viewModelScope.launch {
-            val bytes = runCatching {
-                withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
-            }.getOrNull()
-            if (bytes == null) _state.update { it.copy(error = "Could not read that file") } else importBytes(bytes)
+            val bytes = attempt { withContext(Dispatchers.IO) { read(uri) } }.getOrNull()
+            if (bytes == null) _state.update { it.copy(error = "Could not read that file (or it is over 50 MB, too big for an export)") } else importBytes(bytes)
         }
+    }
+
+    /** Null past the size the LAN page takes: a video picked by mistake must not fill the memory. */
+    private fun read(uri: Uri): ByteArray? = context.contentResolver.openInputStream(uri)?.use { input ->
+        input.source().buffer().let { if (it.request(LanImportServer.MAX_BODY + 1)) null else it.readByteArray() }
     }
 
     /** Returns a one-line summary (shown on the LAN page too). */
     private suspend fun importBytes(bytes: ByteArray): String {
         _state.update { it.copy(busy = true, error = null, result = null, progress = "Reading export…") }
         return try {
-            val parsed = importer.parse(bytes)
-            val (summary, added) = subscriptions.import(parsed.subscriptions, parsed.unresolved) { done, total ->
-                _state.update { it.copy(progress = "Looking up channels without an id: $done of $total") }
-            }
-            _state.update { it.copy(busy = false, progress = null, result = summary) }
-            // Fetch the new channels in the background; the feed fills in as they arrive.
-            serverScope.launch { delay(300); feed.refreshChannels(SourceKey.YOUTUBE, added.map { it.remoteId }) }
-            buildString {
-                append("Imported ${summary.added} new channels")
-                if (summary.alreadySubscribed > 0) append(", ${summary.alreadySubscribed} already followed")
-                if (summary.failed.isNotEmpty()) append(", ${summary.failed.size} not found")
-                append('.')
-            }
+            import(bytes)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             val msg = e.message ?: "Import failed"
             _state.update { it.copy(busy = false, progress = null, error = msg) }
             "Import failed: $msg"
+        }
+    }
+
+    private suspend fun import(bytes: ByteArray): String {
+        val parsed = importer.parse(bytes)
+        val (summary, added) = subscriptions.import(parsed.subscriptions, parsed.unresolved) { done, total ->
+            _state.update { it.copy(progress = "Looking up channels without an id: $done of $total") }
+        }
+        _state.update { it.copy(busy = false, progress = null, result = summary) }
+        // Fetch the new channels in the background; the feed fills in as they arrive.
+        serverScope.launch { delay(300); feed.refreshChannels(SourceKey.YOUTUBE, added.map { it.remoteId }) }
+        return buildString {
+            append("Imported ${summary.added} new channels")
+            if (summary.alreadySubscribed > 0) append(", ${summary.alreadySubscribed} already followed")
+            if (summary.failed.isNotEmpty()) append(", ${summary.failed.size} not found")
+            append('.')
         }
     }
 

@@ -10,6 +10,7 @@ import com.xblackbytesx.slopstream.core.Channel
 import com.xblackbytesx.slopstream.core.SourceAuthException
 import com.xblackbytesx.slopstream.core.SourceBlockedException
 import com.xblackbytesx.slopstream.core.SourceKey
+import com.xblackbytesx.slopstream.core.VideoItem
 import com.xblackbytesx.slopstream.core.VideoKind
 import com.xblackbytesx.slopstream.data.db.AppDatabase
 import com.xblackbytesx.slopstream.data.db.SubscriptionEntity
@@ -21,6 +22,8 @@ import com.xblackbytesx.slopstream.data.sync.SyncApiFactory
 import com.xblackbytesx.slopstream.fakeFloatplane
 import com.xblackbytesx.slopstream.feed
 import com.xblackbytesx.slopstream.item
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -134,6 +137,37 @@ class FeedRepositoryTest {
         repo.refreshAll(only = db.subscriptions().active())
 
         assertEquals(754L, page(listOf(VideoKind.VIDEO)).single().durationSec)
+    }
+
+    @Test
+    fun anExactDateIsNotReplacedByAGuess() = runTest {
+        subscribe("A")
+        val exact = item("a1", "A", "2026-10-20T10:00:00Z")
+        val guess = item("a1", "A", "2026-10-21T00:00:00Z").copy(dateApproximate = true)
+        val none = item("a1", "A", "2026-10-22T00:00:00Z").copy(dateUnknown = true)
+        suspend fun fetched(i: VideoItem): VideoRow {
+            source.feeds["A"] = { feed("A", i) }
+            repo.refreshAll(only = db.subscriptions().active())
+            return page(listOf(VideoKind.VIDEO)).single()
+        }
+        assertEquals(none.publishedAt.toEpochMilli(), fetched(none).publishedAt)
+        assertEquals("a guess beats nothing", guess.publishedAt.toEpochMilli(), fetched(guess).publishedAt)
+        assertEquals(exact.publishedAt.toEpochMilli(), fetched(exact).publishedAt)
+        for (worse in listOf(guess, none)) {
+            val row = fetched(worse)
+            assertEquals(exact.publishedAt.toEpochMilli(), row.publishedAt)
+            assertTrue(!row.dateApproximate && !row.dateUnknown)
+        }
+    }
+
+    @Test
+    fun aRefreshStoppedHalfWayStopsSpinning() = runTest {
+        subscribe("A")
+        val job = launch { repo.refreshAll() }
+        source.feeds["A"] = { job.cancel(); throw CancellationException("the screen closed") }
+        job.join()
+        assertTrue(job.isCancelled)
+        assertTrue(!repo.state.value.running)
     }
 
     @Test

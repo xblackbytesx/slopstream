@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.ui.remote
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.xblackbytesx.slopstream.data.remote.Players
 import kotlinx.coroutines.flow.combine
 import androidx.compose.runtime.getValue
@@ -51,7 +53,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -156,7 +157,7 @@ fun PlayOnDialog(
     LaunchedEffect(request) { vm.load() }
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.width(400.dp).background(Palette.Surface, RoundedCornerShape(20.dp)).padding(20.dp),
+            Modifier.width(400.dp).background(Palette.Surface, RoundedCornerShape(20.dp)).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("Play on", style = MaterialTheme.typography.titleMedium)

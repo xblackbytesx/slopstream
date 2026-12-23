@@ -1,5 +1,8 @@
 package com.xblackbytesx.slopstream.ui.settings
 
+import com.xblackbytesx.slopstream.data.attempt
+import com.xblackbytesx.slopstream.data.sync.SyncRefusedException
+import com.xblackbytesx.slopstream.data.sync.SyncUnauthorizedException
 import com.xblackbytesx.slopstream.ui.components.listEnd
 
 import com.xblackbytesx.slopstream.data.remote.Players
@@ -149,9 +152,9 @@ class SyncViewModel @Inject constructor(
         val url = SyncClient.parseServer(input)
             ?: throw SyncException("Enter the server's address, like slopstream.example.com (https), or a LAN address")
         // An unauthenticated /me answers 401 on a Slopstream server.
-        val probe = runCatching { SyncClient(http, url).me() }.exceptionOrNull()
-        if (probe !is com.xblackbytesx.slopstream.data.sync.SyncUnauthorizedException) {
-            if (!localAllowed && probe !is com.xblackbytesx.slopstream.data.sync.SyncRefusedException) {
+        val probe = attempt { SyncClient(http, url).me() }.exceptionOrNull()
+        if (probe !is SyncUnauthorizedException) {
+            if (!localAllowed && probe !is SyncRefusedException) {
                 _blocked.value = true
                 throw SyncException(
                     "Android kept Slopstream off your home network. Allow \"Nearby devices\" for Slopstream, then try again.",
@@ -166,7 +169,7 @@ class SyncViewModel @Inject constructor(
         val code = SyncClient(http, server).pairStart(deviceName())
         _step.value = ConnectStep.Pairing(server, code)
         polling?.cancel()
-        polling = viewModelScope.launch { poll(server, code) }
+        polling = viewModelScope.launch { reporting { poll(server, code) } }
     }
 
     private suspend fun poll(server: HttpUrl, code: PairStarted) {
@@ -174,7 +177,7 @@ class SyncViewModel @Inject constructor(
         val until = System.currentTimeMillis() + code.expiresInSec * 1000
         while (System.currentTimeMillis() < until) {
             delay(code.intervalSec.coerceAtLeast(2) * 1000)
-            val r = runCatching { client.pairPoll(code.deviceCode) }.getOrNull() ?: continue
+            val r = attempt { client.pairPoll(code.deviceCode) }.getOrNull() ?: continue
             when (r.status) {
                 "approved" -> {
                     val token = r.token ?: break
@@ -208,13 +211,16 @@ class SyncViewModel @Inject constructor(
         _busy.value = true
         viewModelScope.launch {
             try {
-                block()
-            } catch (e: SyncException) {
-                _error.value = e.message
+                reporting(block)
             } finally {
                 _busy.value = false
             }
         }
+    }
+
+    /** Shows what went wrong: the server's answer, but also a Keystore that won't take the token. */
+    private suspend fun reporting(block: suspend () -> Unit) {
+        attempt { block() }.onFailure { _error.value = it.message ?: it.javaClass.simpleName }
     }
 
     private fun deviceName(): String = listOf(Build.MANUFACTURER, Build.MODEL)

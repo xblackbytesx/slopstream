@@ -6,25 +6,18 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** One remembered search. [global]: it also searched the service itself ("Also search YouTube"). */
+/** One remembered search. */
 @Serializable
 data class PastSearch(
     val source: String,
     val query: String,
-    val global: Boolean = false,
     val at: Long = 0,
 )
 
@@ -35,45 +28,31 @@ data class PastSearch(
  */
 @Singleton
 class SearchHistory(
-    private val file: File,
+    file: File,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
     @Inject constructor(@ApplicationContext context: Context) : this(File(context.filesDir, "search-history.json"))
 
     private val json = Json { ignoreUnknownKeys = true }
-    private val writes = Mutex()
-    private val _all = MutableStateFlow<List<PastSearch>>(emptyList())
+    private val saved = SavedList(
+        file, scope,
+        decode = { json.decodeFromString<List<PastSearch>>(it) },
+        encode = { json.encodeToString(it) },
+        merge = SearchHistoryRules::merge,
+    )
+
     /** Every service's, newest first. */
-    val all: StateFlow<List<PastSearch>> = _all.asStateFlow()
+    val all: StateFlow<List<PastSearch>> = saved.items
 
-    init {
-        scope.launch {
-            val saved = runCatching { json.decodeFromString<List<PastSearch>>(file.readText()) }.getOrDefault(emptyList())
-            // Anything recorded while the file was read comes first.
-            _all.update { current -> SearchHistoryRules.merge(current, saved) }
-        }
+    fun record(source: String, query: String) {
+        val at = clock()
+        saved.update { SearchHistoryRules.record(it, source, query, at) }
     }
 
-    fun record(source: String, query: String, global: Boolean) {
-        _all.update { SearchHistoryRules.record(it, source, query, global, clock()) }
-        save()
-    }
+    fun remove(source: String, query: String) = saved.update { SearchHistoryRules.remove(it, source, query) }
 
-    fun remove(source: String, query: String) {
-        _all.update { SearchHistoryRules.remove(it, source, query) }
-        save()
-    }
-
-    fun clear(source: String) {
-        _all.update { list -> list.filterNot { it.source == source } }
-        save()
-    }
-
-    private fun save() {
-        val snapshot = _all.value
-        scope.launch { writes.withLock { runCatching { file.writeText(json.encodeToString(snapshot)) } } }
-    }
+    fun clear(source: String) = saved.update { list -> list.filterNot { it.source == source } }
 }
 
 /** The rules of [SearchHistory], pure so they are tested. */
@@ -84,18 +63,20 @@ object SearchHistoryRules {
     /** Shown while typing: few enough to read at a glance and reach with a remote. */
     const val SUGGEST = 6
 
-    /** The same search, ignoring case and spacing. */
-    fun key(query: String) = query.trim().replace(Regex("\\s+"), " ").lowercase()
+    private const val MIN_LENGTH = 2
+    private val SPACES = Regex("\\s+")
 
-    /**
-     * [query] moves to the front of its service's list, a repeat replaced rather than added. Once
-     * searched beyond the library, an entry keeps doing so: running it again finds the same.
-     */
-    fun record(list: List<PastSearch>, source: String, query: String, global: Boolean, at: Long): List<PastSearch> {
-        val q = query.trim().replace(Regex("\\s+"), " ")
+    private fun tidy(query: String) = query.trim().replace(SPACES, " ")
+
+    /** The same search, ignoring case and spacing. */
+    fun key(query: String) = tidy(query).lowercase()
+
+    /** [query] moves to the front of its service's list, a repeat replaced rather than added. */
+    fun record(list: List<PastSearch>, source: String, query: String, at: Long): List<PastSearch> {
+        val q = tidy(query)
         if (q.length < MIN_LENGTH) return list
         val old = list.firstOrNull { it.source == source && key(it.query) == key(q) }
-        val entry = PastSearch(source, q, global || old?.global == true, at)
+        val entry = PastSearch(source, q, at)
         val rest = list.filterNot { it === old }
         val mine = rest.filter { it.source == source }.take(KEEP - 1)
         return listOf(entry) + mine + rest.filter { it.source != source }
@@ -122,6 +103,4 @@ object SearchHistoryRules {
         if (mine.any { key(it.query) == key(q) }) return mine
         return mine.filter { matchesWords(it.query, q) }.take(SUGGEST)
     }
-
-    const val MIN_LENGTH = 2
 }

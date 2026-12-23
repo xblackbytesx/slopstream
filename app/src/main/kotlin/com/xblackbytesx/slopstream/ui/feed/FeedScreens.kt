@@ -3,8 +3,6 @@ package com.xblackbytesx.slopstream.ui.feed
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.xblackbytesx.slopstream.ui.components.ToggleChip
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +52,7 @@ import com.xblackbytesx.slopstream.data.db.VideoRow
 import com.xblackbytesx.slopstream.ui.comments.CommentsGate
 import com.xblackbytesx.slopstream.ui.components.EmptyState
 import com.xblackbytesx.slopstream.ui.components.PrimaryButton
+import com.xblackbytesx.slopstream.ui.components.LoadMore
 import com.xblackbytesx.slopstream.ui.components.ScreenHeader
 import com.xblackbytesx.slopstream.ui.components.ServiceBar
 import com.xblackbytesx.slopstream.ui.components.SecondaryButton
@@ -233,30 +232,19 @@ fun ChannelScreen(nav: ListNav, onUnsubscribed: () -> Unit, vm: ChannelViewModel
  * every state, so focus on TV stays put while it loads and after the last page.
  */
 @Composable
-private fun LoadOlder(state: ArchiveState, onLoad: () -> Unit) {
-    // New tiles land above the button and push it down; on TV, where it holds focus, it comes
-    // back into view so the remote can go on (Up reaches the new tiles).
-    val view = remember { BringIntoViewRequester() }
-    val isTv = LocalIsTv.current
-    LaunchedEffect(state.loading) { if (isTv && !state.loading) runCatching { view.bringIntoView() } }
-    Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp).bringIntoViewRequester(view),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        state.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim) }
-        SecondaryButton(
-            when {
-                state.loading -> "Loading older videos…"
-                state.done -> "That's everything on this channel"
-                state.error != null -> "Try again"
-                else -> "Load older videos"
-            },
-            { if (!state.loading && !state.done) onLoad() },
-            icon = if (state.done) null else Icons.Filled.History,
-        )
-    }
-}
+private fun LoadOlder(state: ArchiveState, onLoad: () -> Unit) = LoadMore(
+    label = when {
+        state.loading -> "Loading older videos…"
+        state.done -> "That's everything on this channel"
+        state.error != null -> "Try again"
+        else -> "Load older videos"
+    },
+    loading = state.loading,
+    done = state.done,
+    error = state.error,
+    icon = Icons.Filled.History,
+    onLoad = onLoad,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

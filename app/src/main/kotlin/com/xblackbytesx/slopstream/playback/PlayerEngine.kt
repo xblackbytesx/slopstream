@@ -170,6 +170,8 @@ class PlayerEngine(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // Whatever played before must not go on behind this video's error.
+                player.pause()
                 _state.update { it.copy(resolving = false, error = e.message ?: "Could not load this video") }
             }
         }
@@ -196,26 +198,30 @@ class PlayerEngine(
     fun selectVideo(candidateId: String) {
         val s = _state.value
         val source = s.source ?: return
-        val position = player.currentPosition
         val current = s.plan
         if (current is PlaybackPlan.Manifest) {
             val next = current.withVariant(candidateId)
-            if (next === current) return
-            player.setMediaSource(mediaSources.build(next), position)
-            player.prepare()
-            _state.update { it.copy(plan = next) }
+            if (next !== current) switchTo(next)
             return
         }
         val plan = current as? PlaybackPlan.Adaptive ?: return
-        scope.launch {
-            runCatching { playback.switchVideo(source, plan, candidateId) }
-                .onSuccess { next ->
-                    player.setMediaSource(mediaSources.build(next), position)
-                    player.prepare()
-                    _state.update { it.copy(plan = next) }
-                }
-                .onFailure { e -> _state.update { it.copy(error = e.message) } }
+        // In loadJob, so another video opened meanwhile cancels it.
+        loadJob?.cancel()
+        loadJob = scope.launch {
+            try {
+                switchTo(playback.switchVideo(source, plan, candidateId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            }
         }
+    }
+
+    private fun switchTo(plan: PlaybackPlan) {
+        player.setMediaSource(mediaSources.build(plan), player.currentPosition)
+        player.prepare()
+        _state.update { it.copy(plan = plan) }
     }
 
     /**
@@ -235,8 +241,10 @@ class PlayerEngine(
         val s = _state.value
         val source = s.source ?: return
         val id = s.videoId ?: return
+        // No plan yet: the player still holds the video before this one ([load] saved that).
+        val plan = s.plan ?: return
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
-        if ((s.plan as? PlaybackPlan.Manifest)?.live == true) return
+        if ((plan as? PlaybackPlan.Manifest)?.live == true) return
         val position = player.currentPosition
         persistScope.launch { watch.savePosition(source, id, position, duration, ended) }
     }

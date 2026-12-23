@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
@@ -85,22 +85,35 @@ fun RecentSearches(
             color = Palette.TextFaint,
             modifier = Modifier.padding(horizontal = dims.gutter),
         )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(suggestions, key = { "${it.source}:${SearchHistoryRules.key(it.query)}" }) { past ->
-                PastSearchChip(
-                    past,
-                    modifier = if (firstFocus != null && past === suggestions.first()) Modifier.focusRequester(firstFocus) else Modifier,
-                    current = SearchHistoryRules.key(past.query) == current,
-                    onClick = { keyboard?.hide(); onRun(past) },
-                    onMenu = { onMenu(past) },
-                )
+        val chip: @Composable (PastSearch) -> Unit = { past ->
+            PastSearchChip(
+                past,
+                modifier = if (firstFocus != null && past === suggestions.first()) Modifier.focusRequester(firstFocus) else Modifier,
+                current = SearchHistoryRules.key(past.query) == current,
+                onClick = { keyboard?.hide(); onRun(past) },
+                onMenu = { onMenu(past) },
+            )
+        }
+        if (!isTv && !typing) {
+            // A phone's empty Search screen has the room to show them at a glance; typing finds
+            // the ones that no longer fit.
+            FlowRow(
+                Modifier.padding(horizontal = dims.gutter, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { suggestions.take(PHONE_SHOWN).forEach { chip(it) } }
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = dims.gutter, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(suggestions, key = { "${it.source}:${SearchHistoryRules.key(it.query)}" }) { chip(it) }
             }
         }
     }
 }
+
+private const val PHONE_SHOWN = 12
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -118,8 +131,8 @@ private fun PastSearchChip(past: PastSearch, modifier: Modifier, current: Boolea
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            if (past.global) Icons.Filled.Public else Icons.Filled.History,
-            if (past.global) "Also searched beyond your library" else null,
+            Icons.Filled.History,
+            null,
             tint = if (current) Palette.Accent else Palette.TextDim,
             modifier = Modifier.size(18.dp),
         )
@@ -156,7 +169,6 @@ fun PastSearchMenu(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("“${past.query}”", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (past.global) Text("Also searched $service itself", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
             Spacer(Modifier.size(4.dp))
             MenuItem(Icons.Filled.Search, "Search again", Modifier.focusRequester(first)) { onDismiss(); onRun() }
             MenuItem(Icons.Filled.RemoveCircleOutline, "Remove from recent searches") { onDismiss(); onRemove() }

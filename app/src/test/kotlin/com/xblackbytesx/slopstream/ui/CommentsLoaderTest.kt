@@ -6,6 +6,7 @@ import com.xblackbytesx.slopstream.core.CommentsPage
 import com.xblackbytesx.slopstream.core.SourceException
 import com.xblackbytesx.slopstream.ui.comments.CommentsLoader
 import com.xblackbytesx.slopstream.ui.comments.compact
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -84,6 +85,27 @@ class CommentsLoaderTest {
         val before = source.calls.size
         loader.toggleReplies("c2")
         assertEquals("reopening does not fetch again", before, source.calls.size)
+    }
+
+    @Test
+    fun repliesOnTheirWayAreNotAskedForAgain() = runTest(UnconfinedTestDispatcher()) {
+        val gate = CompletableDeferred<Unit>()
+        val source = object : FakeSource() {
+            var replyCalls = 0
+            override suspend fun comments(videoId: String, from: CommentsPage.Cursor?): CommentsPage {
+                if (from == null) return CommentsPage(listOf(comment("c1", CommentsPage.Cursor("r1"), 1)), null)
+                replyCalls++
+                gate.await()
+                return CommentsPage(listOf(comment("r-a")), null)
+            }
+        }
+        val loader = CommentsLoader(source, "v1", this)
+        loader.start()
+        repeat(3) { loader.toggleReplies("c1") }
+        gate.complete(Unit)
+        assertEquals(1, source.replyCalls)
+        assertEquals(listOf("r-a"), loader.state.value.nodes.single().replies.map { it.id })
+        assertTrue(loader.state.value.nodes.single().open)
     }
 
     @Test

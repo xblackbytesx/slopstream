@@ -39,8 +39,8 @@ android {
         // (major * 1000000 + minor * 1000 + patch) and name the next release, so a
         // local `make release` installs over the last GitHub release (Android refuses
         // a lower versionCode). Raise them after each release tag.
-        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 12000
-        versionName = (project.findProperty("appVersionName") as String?) ?: "0.12.0"
+        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 13000
+        versionName = (project.findProperty("appVersionName") as String?) ?: "0.13.0"
     }
 
     signingConfigs {
@@ -141,15 +141,12 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
-    implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.process)
-    debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

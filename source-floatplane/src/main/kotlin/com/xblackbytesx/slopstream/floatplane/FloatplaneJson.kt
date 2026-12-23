@@ -79,7 +79,6 @@ data class PostMetadataDto(
     val videoDuration: Double = 0.0,
     val hasAudio: Boolean = false,
     val hasPicture: Boolean = false,
-    val hasGallery: Boolean = false,
 )
 
 /**
@@ -128,7 +127,7 @@ data class PostDetailDto(
 data class CommentUserDto(val id: String, val username: String, val profileImage: ImageDto? = null)
 
 @Serializable
-data class InteractionCountsDto(val like: Int = 0, val dislike: Int = 0)
+data class InteractionCountsDto(val like: Int = 0)
 
 /**
  * A comment or a reply. A top-level comment carries its first few [replies] (3 in the spec)

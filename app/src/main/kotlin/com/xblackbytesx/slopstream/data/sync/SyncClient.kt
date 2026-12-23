@@ -11,6 +11,7 @@ import com.xblackbytesx.slopstream.data.remote.SendRequest
 import com.xblackbytesx.slopstream.data.remote.StateReport
 import com.xblackbytesx.slopstream.data.remote.Targets
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.jsonObject
@@ -39,9 +40,8 @@ class SyncUnauthorizedException : SyncException("The sync server no longer accep
 interface SyncApi {
     suspend fun sync(request: SyncRequest): SyncResponse
     suspend fun putSession(source: String, put: SessionPut)
-    suspend fun deleteSession(source: String, atService: Boolean)
+    suspend fun deleteSession(source: String)
     suspend fun reportExpired(source: String, report: ExpiredReport)
-    suspend fun me(): Person
     suspend fun feed(request: FeedRequest): FeedResponse
     suspend fun refreshFeed(): FeedRefresh
     suspend fun reportDurations(report: FeedDurations): DurationsStored
@@ -80,15 +80,16 @@ class SyncClient(private val http: OkHttpClient, private val base: HttpUrl, priv
         call<Unit>("PUT", "sessions/$source", body(SessionPut.serializer(), put), null)
     }
 
-    override suspend fun deleteSession(source: String, atService: Boolean) {
-        call<Unit>("DELETE", "sessions/$source?atService=$atService", null, null)
+    /** This device ended the session at the service itself; the server only forgets it. */
+    override suspend fun deleteSession(source: String) {
+        call<Unit>("DELETE", "sessions/$source?atService=false", null, null)
     }
 
     override suspend fun reportExpired(source: String, report: ExpiredReport) {
         call<Unit>("POST", "sessions/$source/expired", body(ExpiredReport.serializer(), report), null)
     }
 
-    override suspend fun me(): Person = call("GET", "me", null, Person.serializer())
+    suspend fun me(): Person = call("GET", "me", null, Person.serializer())
 
     override suspend fun feed(request: FeedRequest): FeedResponse =
         call("POST", "feed", body(FeedRequest.serializer(), request), FeedResponse.serializer())
@@ -156,15 +157,14 @@ class SyncClient(private val http: OkHttpClient, private val base: HttpUrl, priv
                 .header("Accept", "application/json")
             token?.let { builder.header("Authorization", "Bearer $it") }
             try {
-                client.newCall(builder.build()).execute().use { r ->
-                    val text = r.body.string()
-                    when {
-                        r.code == 401 -> throw SyncUnauthorizedException()
-                        r.code in 400..499 -> throw SyncRefusedException(errorMessage(text) ?: "The sync server refused (HTTP ${r.code})")
-                        !r.isSuccessful -> throw SyncException(errorMessage(text) ?: "The sync server answered HTTP ${r.code}")
-                    }
-                    if (serializer == null) Unit as T else SyncJson.decodeFromString(serializer, text)
+                val (code, text) = exchange(client, builder.build())
+                when (code) {
+                    in 200..299 -> {}
+                    401 -> throw SyncUnauthorizedException()
+                    in 400..499 -> throw SyncRefusedException(errorMessage(text) ?: "The sync server refused (HTTP $code)")
+                    else -> throw SyncException(errorMessage(text) ?: "The sync server answered HTTP $code")
                 }
+                if (serializer == null) Unit as T else SyncJson.decodeFromString(serializer, text)
             } catch (e: IOException) {
                 throw SyncException("Could not reach the sync server: ${e.message}", e)
             } catch (e: IllegalArgumentException) {
@@ -172,8 +172,19 @@ class SyncClient(private val http: OkHttpClient, private val base: HttpUrl, priv
             }
         }
 
+    /**
+     * Status and body. Cancelling ends the request: a long-poll would otherwise hold its thread
+     * and connection for up to 40 s after the app left the screen.
+     */
+    private suspend fun exchange(client: OkHttpClient, request: Request): Pair<Int, String> = suspendCancellableCoroutine { c ->
+        val call = client.newCall(request)
+        c.invokeOnCancellation { call.cancel() }
+        c.resumeWith(runCatching { call.execute().use { it.code to it.body.string() } })
+    }
+
     companion object {
         private val JSON = "application/json".toMediaType()
+        private val IPV4 = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
 
         /** `{"error": "..."}` from the server. */
         private fun errorMessage(text: String): String? =
@@ -195,7 +206,7 @@ class SyncClient(private val http: OkHttpClient, private val base: HttpUrl, priv
         /** A LAN or loopback address, by literal or by `.local`/`.lan` name; never a lookup. */
         fun isPrivate(host: String): Boolean {
             if (host.endsWith(".local") || host.endsWith(".lan") || host == "localhost") return true
-            val literal = Regex("""^\d{1,3}(\.\d{1,3}){3}$""").matches(host) || ':' in host
+            val literal = IPV4.matches(host) || ':' in host
             if (!literal) return false
             val a = runCatching { InetAddress.getByName(host) }.getOrNull() ?: return false
             return a.isSiteLocalAddress || a.isLoopbackAddress || a.isLinkLocalAddress ||

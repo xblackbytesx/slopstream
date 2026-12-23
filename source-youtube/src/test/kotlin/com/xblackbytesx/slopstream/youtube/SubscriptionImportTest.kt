@@ -13,7 +13,6 @@ class SubscriptionImportTest {
         assertEquals(listOf("UCaaaaaaaaaaaaaaaaaaaaaa", "UCbbbbbbbbbbbbbbbbbbbbbb"), r.subscriptions.map { it.channelId })
         assertEquals("Fixture Channel", r.subscriptions.first().name)
         assertEquals(listOf("https://www.youtube.com/@somehandle"), r.unresolved.map { it.first })
-        assertEquals(1, r.skippedOtherServices)
     }
 
     @Test

@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -131,6 +130,8 @@ class FeedRepository @Inject constructor(
             if (only == null && !blocked.get()) settings.setLastRefreshAt(now)
             _state.update { it.copy(running = false, finishedAt = now) }
         } finally {
+            // Stopped part way (the screen or the worker went away): never a spinner that stays.
+            _state.update { if (it.running) it.copy(running = false) else it }
             refreshLock.unlock()
         }
     }

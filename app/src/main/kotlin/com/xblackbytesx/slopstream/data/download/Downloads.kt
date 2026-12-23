@@ -3,6 +3,8 @@ package com.xblackbytesx.slopstream.data.download
 import android.content.Context
 import com.xblackbytesx.slopstream.core.DownloadOffer
 import com.xblackbytesx.slopstream.core.DownloadStream
+import com.xblackbytesx.slopstream.core.SourceBlockedException
+import com.xblackbytesx.slopstream.core.SourceException
 import com.xblackbytesx.slopstream.core.playback.PlaybackPlan
 import com.xblackbytesx.slopstream.core.playback.VideoCandidate
 import com.xblackbytesx.slopstream.core.playback.VideoDetails
@@ -89,6 +91,7 @@ class Downloads(
 
     /** The download being fetched right now, by [key], so removing it stops it. */
     private val running = ConcurrentHashMap<String, Job>()
+    @Volatile private var progressSavedAt = System.nanoTime() - PROGRESS_NANOS
 
     val all: Flow<List<DownloadEntity>> = dao.observeAll()
 
@@ -254,17 +257,24 @@ class Downloads(
             true
         } catch (e: CancellationException) {
             throw e
-        } catch (e: RangeFetcher.ExpiredException) {
-            dao.setState(row.source, row.remoteId, DownloadState.FAILED.name, error = e.message)
-            true
-        } catch (e: IOException) {
-            // The network went away: keep the part files and go on when it is back.
-            dao.setState(row.source, row.remoteId, DownloadState.QUEUED.name, error = "Waiting for the network")
-            false
         } catch (e: Exception) {
-            dao.setState(row.source, row.remoteId, DownloadState.FAILED.name, error = e.message ?: e.javaClass.simpleName)
-            true
+            // A write that failed because the device filled up would fail again and again.
+            val full = e is IOException && freeBytes() < FULL_BYTES
+            val waits = !full && lostNetwork(e)
+            // Waiting keeps the part files, to go on with when the network is back.
+            dao.setState(
+                row.source, row.remoteId, if (waits) DownloadState.QUEUED.name else DownloadState.FAILED.name,
+                error = if (waits) "Waiting for the network" else if (full) "Not enough space" else e.message ?: e.javaClass.simpleName,
+            )
+            !waits
         }
+    }
+
+    /** The services wrap a lost connection in their own exception, with it as the cause. */
+    private fun lostNetwork(e: Exception): Boolean = when (e) {
+        is DownloadFailedException, is SourceBlockedException -> false
+        is SourceException -> e.cause is IOException
+        else -> e is IOException
     }
 
     /** One stream into one file, renewing its URL by id; 0 when the download has no such file. */
@@ -316,7 +326,12 @@ class Downloads(
     }
 
     private suspend fun progress(row: DownloadEntity, done: Long, onProgress: suspend (DownloadEntity, Long) -> Unit) {
-        dao.progress(row.source, row.remoteId, done)
+        // Every write redraws whatever watches the downloads: twice a second is plenty.
+        val now = System.nanoTime()
+        if (now - progressSavedAt >= PROGRESS_NANOS) {
+            progressSavedAt = now
+            dao.progress(row.source, row.remoteId, done)
+        }
         onProgress(row, done)
     }
 
@@ -358,6 +373,11 @@ class Downloads(
         /** Room left free after a download, so the device keeps working. */
         const val SPARE_BYTES = 200L * 1024 * 1024
 
-        private fun baseName(source: String, remoteId: String) = source + "_" + remoteId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        /** Less than this free counts as full. */
+        private const val FULL_BYTES = 16L * 1024 * 1024
+        private const val PROGRESS_NANOS = 500_000_000L
+        private val UNSAFE = Regex("[^A-Za-z0-9_-]")
+
+        private fun baseName(source: String, remoteId: String) = source + "_" + remoteId.replace(UNSAFE, "_")
     }
 }

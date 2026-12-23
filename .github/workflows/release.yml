@@ -45,13 +45,13 @@ jobs:
       - name: Version from tag
         id: version
         run: |
-          ref="${{ github.ref_name }}"
+          ref="$GITHUB_REF_NAME"
           if [[ "$ref" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
             name="${ref#v}"
             # Monotonic and independent of run numbers: 1.2.3 -> 1002003.
             code=$(( BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3] ))
           else
-            name="0.0.0-dev.${{ github.run_number }}"
+            name="0.0.0-dev.$GITHUB_RUN_NUMBER"
             code=1
           fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
@@ -111,10 +111,12 @@ jobs:
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
         run: |
           gradle --no-daemon :app:assembleRelease \
-            -PappVersionName="${{ steps.version.outputs.name }}" \
-            -PappVersionCode="${{ steps.version.outputs.code }}"
+            -PappVersionName="$VERSION_NAME" \
+            -PappVersionCode="$VERSION_CODE"
 
       - name: Remove keystore
         if: always()
@@ -127,14 +129,16 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           out=app/build/outputs/apk/release
+          # A run by hand can be on a branch: no slash in the file name.
+          ref="${GITHUB_REF_NAME//\//-}"
           if [ "$SIGNING_ENABLED" = "true" ]; then
-            apk="dist/slopstream-${{ github.ref_name }}.apk"
+            apk="dist/slopstream-$ref.apk"
             cp "$out/app-release.apk" "$apk"
             # R8's mapping turns obfuscated crash traces back into names (86 MB, ~7 MB gzipped).
-            gzip -9c app/build/outputs/mapping/release/mapping.txt > "dist/slopstream-${{ github.ref_name }}-mapping.txt.gz"
+            gzip -9c app/build/outputs/mapping/release/mapping.txt > "dist/slopstream-$ref-mapping.txt.gz"
             "$ANDROID_HOME/build-tools/${BUILD_TOOLS_VERSION}/apksigner" verify --print-certs "$apk" | grep -i "SHA-256"
           else
-            cp "$out/app-release-unsigned.apk" "dist/slopstream-${{ github.ref_name }}-unsigned.apk"
+            cp "$out/app-release-unsigned.apk" "dist/slopstream-$ref-unsigned.apk"
           fi
           ls -l dist
 
@@ -149,7 +153,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="${{ github.ref_name }}"
+          tag="$GITHUB_REF_NAME"
           files=(dist/*.apk dist/*-mapping.txt.gz)
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release upload "$tag" "${files[@]}" --clobber

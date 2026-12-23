@@ -123,7 +123,8 @@ class CommentsLoader(private val source: ContentSource, private val videoId: Str
     fun moreReplies(id: String) = moreReplies(id, _state.value.nodes.firstOrNull { it.comment.id == id }?.next)
 
     private fun moreReplies(id: String, from: CommentsPage.Cursor?) {
-        from ?: return
+        // Closed and opened again before the first page came: that one is still on its way.
+        if (from == null || _state.value.nodes.any { it.comment.id == id && it.loading }) return
         edit(id) { it.copy(loading = true) }
         scope.launch {
             try {

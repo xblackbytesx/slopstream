@@ -13,6 +13,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.xblackbytesx.slopstream.data.db.DownloadEntity
@@ -95,12 +96,21 @@ class DownloadWorker @AssistedInject constructor(
         private const val PROGRESS_ID = 4201
         private const val DONE_ID = 4202
 
-        /** Runs the queue; a worker already running picks new downloads up itself. */
+        /**
+         * Runs the queue; a worker already running picks new downloads up itself. One waiting
+         * out its retry delay (up to hours after a bad connection) is replaced, or a download
+         * just asked for would wait behind it.
+         */
         fun enqueue(context: Context) {
             val request = OneTimeWorkRequestBuilder<DownloadWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+            val work = WorkManager.getInstance(context)
+            val current = work.getWorkInfosForUniqueWork(NAME)
+            current.addListener({
+                val busy = runCatching { current.get().any { it.state == WorkInfo.State.RUNNING } }.getOrDefault(true)
+                work.enqueueUniqueWork(NAME, if (busy) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE, request)
+            }, Runnable::run)
         }
     }
 }

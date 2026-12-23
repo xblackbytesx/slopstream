@@ -15,6 +15,7 @@ import com.xblackbytesx.slopstream.core.playback.QualityCap
 import com.xblackbytesx.slopstream.core.playback.VideoCodec
 import com.xblackbytesx.slopstream.data.Settings
 import com.xblackbytesx.slopstream.data.Sources
+import com.xblackbytesx.slopstream.data.attempt
 import com.xblackbytesx.slopstream.youtube.StreamRequests
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,6 @@ import javax.inject.Singleton
 data class DeviceCheckResult(
     val profile: DeviceProfile,
     val recommendedCap: QualityCap,
-    val isTv: Boolean,
 )
 
 /**
@@ -51,11 +51,10 @@ class DeviceCheck @Inject constructor(
         val decoders = withContext(Dispatchers.Default) { probeDecoders() }
         onStep(Step.DISPLAY)
         val (displayLines, hdrDisplay) = probeDisplay()
-        val tv = isTv(context)
-        val partial = DeviceProfile(decoders, hdrDisplay, displayLines, throughputKbps = null, matchFrameRate = tv)
+        val partial = DeviceProfile(decoders, hdrDisplay, displayLines, throughputKbps = null, matchFrameRate = isTv(context))
 
         onStep(Step.NETWORK)
-        val kbps = runCatching { measureThroughput(partial) }.getOrNull()
+        val kbps = attempt { measureThroughput(partial) }.getOrNull()
         val profile = partial.copy(throughputKbps = kbps)
 
         val displayCap = when {
@@ -69,7 +68,7 @@ class DeviceCheck @Inject constructor(
         val recommended = listOf(displayCap, netCap).maxBy { it.ordinal }
         settings.saveDeviceCheck(profile, recommended)
         onStep(Step.DONE)
-        return DeviceCheckResult(profile, recommended, tv)
+        return DeviceCheckResult(profile, recommended)
     }
 
     private fun probeDecoders(): List<DecoderCaps> {

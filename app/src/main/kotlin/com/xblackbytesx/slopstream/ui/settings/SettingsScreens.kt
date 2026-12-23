@@ -54,6 +54,7 @@ import com.xblackbytesx.slopstream.data.Accounts
 import com.xblackbytesx.slopstream.data.AppSettings
 import com.xblackbytesx.slopstream.data.Settings
 import com.xblackbytesx.slopstream.data.VideoLayout
+import com.xblackbytesx.slopstream.data.attempt
 import com.xblackbytesx.slopstream.data.SiteSignIn
 import com.xblackbytesx.slopstream.device.DeviceCheck
 import com.xblackbytesx.slopstream.device.DeviceCheckResult
@@ -92,19 +93,24 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun edit(block: suspend Settings.() -> Unit) {
+        viewModelScope.launch { settings.block() }
+    }
+
+    /** A setting that decides which stream plays: what was looked up before it no longer counts. */
+    private fun editPlayback(block: suspend Settings.() -> Unit) {
         viewModelScope.launch { settings.block(); playback.invalidate() }
     }
 
-    fun setCap(c: QualityCap) = edit { setCap(c) }
-    fun setHdr(on: Boolean) = edit { setAllowHdr(on) }
+    fun setCap(c: QualityCap) = editPlayback { setCap(c) }
+    fun setHdr(on: Boolean) = editPlayback { setAllowHdr(on) }
     fun setLive(on: Boolean) = edit { setShowLive(on) }
-    fun setMatchFrameRate(on: Boolean) = edit { setMatchFrameRate(on) }
+    fun setMatchFrameRate(on: Boolean) = editPlayback { setMatchFrameRate(on) }
     fun setRefresh(hours: Int) = edit { setRefreshHours(hours) }
     fun setComments(on: Boolean) = edit { setShowComments(on) }
     fun setScreensaver(minutes: Int) = edit { setScreensaverMinutes(minutes) }
-    fun setOwnExtractor(on: Boolean) = edit { setOwnExtractor(on) }
-    fun setBlackTheme(on: Boolean) = viewModelScope.launch { settings.setBlackTheme(on) }
-    fun setVideoLayout(layout: VideoLayout) = viewModelScope.launch { settings.setVideoLayout(layout) }
+    fun setOwnExtractor(on: Boolean) = editPlayback { setOwnExtractor(on) }
+    fun setBlackTheme(on: Boolean) = edit { setBlackTheme(on) }
+    fun setVideoLayout(layout: VideoLayout) = edit { setVideoLayout(layout) }
 }
 
 private fun layoutLabel(l: VideoLayout) = when (l) {
@@ -397,7 +403,7 @@ class DeviceCheckViewModel @Inject constructor(private val check: DeviceCheck) :
         if (_step.value != null && _error.value == null) return
         _error.value = null
         viewModelScope.launch {
-            runCatching { check.run { _step.value = it } }
+            attempt { check.run { _step.value = it } }
                 .onSuccess { _result.value = it }
                 .onFailure { _error.value = it.message ?: "Device check failed" }
         }

@@ -12,6 +12,14 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
+/** Trying again later will not help; any other [IOException] is the network's and may pass. */
+open class DownloadFailedException(message: String) : IOException(message)
+
+/** What an unsuccessful answer means: "slow down" and server trouble pass, the rest stays. */
+internal fun httpFailure(code: Int): IOException = "Download failed (HTTP $code)".let {
+    if (code in 400..499 && code != 408 && code != 429) DownloadFailedException(it) else IOException(it)
+}
+
 /**
  * Fetches one file in byte ranges of [chunkBytes] into `<target>.part`, then renames it to
  * [target]. A part file left by an earlier run is continued where it stopped. googlevideo.com
@@ -21,7 +29,7 @@ import java.io.IOException
 class RangeFetcher(private val client: OkHttpClient, private val chunkBytes: Long = CHUNK_BYTES) {
 
     /** Thrown when the server refuses the renewed URL too. */
-    class ExpiredException(message: String) : IOException(message)
+    class ExpiredException(message: String) : DownloadFailedException(message)
 
     /**
      * @param expected the file's exact size when the service says; null reads to the end.
@@ -59,8 +67,8 @@ class RangeFetcher(private val client: OkHttpClient, private val chunkBytes: Lon
             }
         }
         val size = part.length()
-        if (expected != null && size != expected) throw IOException("Download incomplete: $size of $expected bytes")
-        if (!part.renameTo(target)) throw IOException("Could not finish ${target.name}")
+        if (expected != null && size != expected) throw DownloadFailedException("Download incomplete: $size of $expected bytes")
+        if (!part.renameTo(target)) throw DownloadFailedException("Could not finish ${target.name}")
         return size
     }
 
@@ -78,7 +86,7 @@ class RangeFetcher(private val client: OkHttpClient, private val chunkBytes: Lon
                 when {
                     r.code == 403 || r.code == 410 -> return@withContext EXPIRED
                     r.code == 416 -> return@withContext END
-                    !r.isSuccessful -> throw IOException("Download failed (HTTP ${r.code})")
+                    !r.isSuccessful -> throw httpFailure(r.code)
                 }
                 // A server that ignores Range answers 200 with the whole file: start over.
                 val restart = !youtube && r.code == 200 && position > 0

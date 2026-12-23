@@ -1,6 +1,5 @@
 package com.xblackbytesx.slopstream.playback
 
-import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
 import androidx.media3.common.C
@@ -49,7 +48,7 @@ class MediaSources @Inject constructor(okHttp: OkHttpClient) {
         val length = if (spec.length == C.LENGTH_UNSET.toLong()) -1L else spec.length
         val shaped = StreamRequests.shape(url, spec.position, length, requestNumber.getAndIncrement())
         spec.buildUpon()
-            .setUri(Uri.parse(shaped.url))
+            .setUri(shaped.url.toUri())
             // The range now lives in the URL; the response starts at the requested byte.
             .setPosition(0)
             .setLength(C.LENGTH_UNSET.toLong())
@@ -124,7 +123,7 @@ class MediaSources @Inject constructor(okHttp: OkHttpClient) {
 
     private fun dash(track: Track): MediaSource {
         val text = requireNotNull(track.dashManifest) { "track without a manifest" }
-        val manifest = DashManifestParser().parse(Uri.parse(track.url), text.byteInputStream())
+        val manifest = DashManifestParser().parse(track.url.toUri(), text.byteInputStream())
         return DashMediaSource.Factory(DefaultDashChunkSource.Factory(youtube), youtube)
             .createMediaSource(
                 manifest,

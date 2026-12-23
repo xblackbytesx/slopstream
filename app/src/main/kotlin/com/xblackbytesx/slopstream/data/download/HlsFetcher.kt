@@ -1,6 +1,7 @@
 package com.xblackbytesx.slopstream.data.download
 
 import com.xblackbytesx.slopstream.core.Segmented
+import com.xblackbytesx.slopstream.core.playback.HlsAttributes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -11,7 +12,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
 import java.io.RandomAccessFile
 import java.math.BigInteger
 import javax.crypto.Cipher
@@ -42,7 +42,7 @@ class HlsFetcher(private val client: OkHttpClient) {
         val state = File(target.path + ".part.hls")
         val (doneSegments, doneBytes) = resume(part, state)
         var parts = segments(url(false), access)
-        if (parts.isEmpty()) throw IOException("The stream has no segments")
+        if (parts.isEmpty()) throw DownloadFailedException("The stream has no segments")
         var index = doneSegments
         var renewedAt = -1
         val keys = HashMap<String, ByteArray>()
@@ -66,7 +66,7 @@ class HlsFetcher(private val client: OkHttpClient) {
             onProgress(part.length())
         }
         val size = part.length()
-        if (!part.renameTo(target)) throw IOException("Could not finish ${target.name}")
+        if (!part.renameTo(target)) throw DownloadFailedException("Could not finish ${target.name}")
         state.delete()
         return size
     }
@@ -90,15 +90,15 @@ class HlsFetcher(private val client: OkHttpClient) {
             val text = get(at.toString(), access)?.decodeToString() ?: throw RangeFetcher.ExpiredException("The stream refused its playlist (HTTP 403)")
             when (val p = HlsPlaylist.parse(text, at)) {
                 is HlsPlaylist.Media -> return p.parts
-                is HlsPlaylist.Master -> at = p.best ?: throw IOException("The stream lists no qualities")
+                is HlsPlaylist.Master -> at = p.best ?: throw DownloadFailedException("The stream lists no qualities")
             }
         }
-        throw IOException("The stream's playlist points to another playlist again")
+        throw DownloadFailedException("The stream's playlist points to another playlist again")
     }
 
     private suspend fun keyBytes(uri: HttpUrl, access: Segmented, cache: HashMap<String, ByteArray>): ByteArray =
         cache[uri.toString()] ?: (get(uri.toString(), access) ?: throw RangeFetcher.ExpiredException("The stream's key was refused (HTTP 403)"))
-            .also { if (it.size != 16) throw IOException("The stream's key is not an AES-128 key") }
+            .also { if (it.size != 16) throw DownloadFailedException("The stream's key is not an AES-128 key") }
             .also { cache[uri.toString()] = it }
 
     /** The body; null when refused (403, 410). */
@@ -106,7 +106,7 @@ class HlsFetcher(private val client: OkHttpClient) {
         client.newCall(request(url, access)).execute().use { r ->
             when {
                 r.code == 403 || r.code == 410 -> null
-                !r.isSuccessful -> throw IOException("Download failed (HTTP ${r.code})")
+                !r.isSuccessful -> throw httpFailure(r.code)
                 else -> r.body.bytes()
             }
         }
@@ -150,7 +150,7 @@ object HlsPlaylist {
 
     fun parse(text: String, base: HttpUrl): Parsed {
         val lines = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-        if (lines.firstOrNull() != "#EXTM3U") throw IOException("Not an HLS playlist")
+        if (lines.firstOrNull() != "#EXTM3U") throw DownloadFailedException("Not an HLS playlist")
         if (lines.any { it.startsWith("#EXT-X-STREAM-INF") }) return Master(best(lines, base))
         val parts = ArrayList<Part>()
         var sequence = 0L
@@ -158,13 +158,13 @@ object HlsPlaylist {
         for (line in lines) {
             when {
                 line.startsWith("#EXT-X-MEDIA-SEQUENCE:") -> sequence = line.substringAfter(':').toLong()
-                line.startsWith("#EXT-X-KEY:") -> key = key(attributes(line), base)
+                line.startsWith("#EXT-X-KEY:") -> key = key(HlsAttributes.of(line), base)
                 line.startsWith("#EXT-X-MAP:") -> {
-                    val a = attributes(line)
-                    if ("BYTERANGE" in a) throw IOException("Byte-range HLS can't be downloaded")
-                    parts += Part(resolve(base, a["URI"] ?: throw IOException("A map without a URI")), key?.takeIf { it.iv != null }, -1)
+                    val a = HlsAttributes.of(line)
+                    if ("BYTERANGE" in a) throw DownloadFailedException("Byte-range HLS can't be downloaded")
+                    parts += Part(resolve(base, a["URI"] ?: throw DownloadFailedException("A map without a URI")), key?.takeIf { it.iv != null }, -1)
                 }
-                line.startsWith("#EXT-X-BYTERANGE") -> throw IOException("Byte-range HLS can't be downloaded")
+                line.startsWith("#EXT-X-BYTERANGE") -> throw DownloadFailedException("Byte-range HLS can't be downloaded")
                 line.startsWith("#") -> Unit
                 else -> parts += Part(resolve(base, line), key, sequence++)
             }
@@ -175,10 +175,10 @@ object HlsPlaylist {
     private fun key(a: Map<String, String>, base: HttpUrl): Key? = when (val method = a["METHOD"]) {
         null, "NONE" -> null
         "AES-128" -> Key(
-            (base.resolve(a["URI"] ?: throw IOException("A key without a URI")) ?: throw IOException("A key URI that is no URL")),
+            (base.resolve(a["URI"] ?: throw DownloadFailedException("A key without a URI")) ?: throw DownloadFailedException("A key URI that is no URL")),
             a["IV"]?.let(::iv),
         )
-        else -> throw IOException("The stream is encrypted with $method, which can't be saved")
+        else -> throw DownloadFailedException("The stream is encrypted with $method, which can't be saved")
     }
 
     private fun iv(hex: String): ByteArray {
@@ -192,15 +192,10 @@ object HlsPlaylist {
             .filter { it.value.startsWith("#EXT-X-STREAM-INF") }
             .mapNotNull { (i, line) ->
                 val uri = lines.getOrNull(i + 1)?.takeIf { !it.startsWith("#") } ?: return@mapNotNull null
-                (attributes(line)["BANDWIDTH"]?.toLongOrNull() ?: 0L) to uri
+                (HlsAttributes.of(line)["BANDWIDTH"]?.toLongOrNull() ?: 0L) to uri
             }
             .maxByOrNull { it.first }
             ?.let { base.resolve(it.second) }
 
-    private fun resolve(base: HttpUrl, uri: String) = (base.resolve(uri) ?: throw IOException("A segment URI that is no URL")).toString()
-
-    /** `KEY=value,KEY="quoted, value"` after the tag's colon. */
-    internal fun attributes(line: String): Map<String, String> =
-        Regex("([A-Z0-9-]+)=(\"[^\"]*\"|[^,]*)").findAll(line.substringAfter(':'))
-            .associate { m -> m.groupValues[1] to m.groupValues[2].removeSurrounding("\"") }
+    private fun resolve(base: HttpUrl, uri: String) = (base.resolve(uri) ?: throw DownloadFailedException("A segment URI that is no URL")).toString()
 }

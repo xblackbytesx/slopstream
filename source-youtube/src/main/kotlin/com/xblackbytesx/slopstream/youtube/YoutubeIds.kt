@@ -31,6 +31,8 @@ object YoutubeIds {
 
     fun channelUrl(channelId: String) = "https://www.youtube.com/channel/$channelId"
     fun videoUrl(videoId: String) = "https://www.youtube.com/watch?v=$videoId"
+    fun shareUrl(videoId: String) = "https://youtu.be/$videoId"
+    fun shortUrl(videoId: String) = "https://www.youtube.com/shorts/$videoId"
 
     enum class Upload(val prefix: String, val kind: VideoKind) {
         VIDEOS("UULF", VideoKind.VIDEO),
@@ -43,24 +45,19 @@ object YoutubeIds {
         return upload.prefix + channelId.substring(2)
     }
 
-    fun playlistFeedUrl(playlistId: String) = "https://www.youtube.com/feeds/videos.xml?playlist_id=$playlistId"
-    fun channelFeedUrl(channelId: String) = "https://www.youtube.com/feeds/videos.xml?channel_id=$channelId"
-
     /**
-     * Thumbnails from the stable i.ytimg.com scheme. MEDIUM and HD720 are 16:9; HIGH is 4:3 with
-     * letterbox bars that a 16:9 centre crop removes exactly. HD720 is missing on some old
-     * uploads, so callers fall back to HIGH.
+     * Thumbnails from the stable i.ytimg.com scheme. HD720 is 16:9; HIGH is 4:3 with letterbox
+     * bars that a 16:9 center crop removes exactly. HD720 is missing on some old uploads, so
+     * callers fall back to HIGH.
      */
     fun thumbnail(videoId: String, size: ThumbSize) = "https://i.ytimg.com/vi/$videoId/${size.file}"
 
-    enum class ThumbSize(val file: String, val width: Int) {
-        MEDIUM("mqdefault.jpg", 320),
-        HIGH("hqdefault.jpg", 480),
-        HD720("hq720.jpg", 1280),
-        MAX("maxresdefault.jpg", 1280),
+    enum class ThumbSize(val file: String) {
+        HIGH("hqdefault.jpg"),
+        HD720("hq720.jpg"),
 
         /** The 9:16 frame YouTube shows on Shorts shelves; not every upload has one. */
-        PORTRAIT("oar2.jpg", 720),
+        PORTRAIT("oar2.jpg"),
     }
 
     fun thumbnailFor(videoId: String, kind: VideoKind) =

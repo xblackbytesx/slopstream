@@ -88,10 +88,9 @@ class FloatplaneApi(
         }
 
     /** Newest first. [channelId] narrows to one sub-channel; null returns all of the creator's. */
-    suspend fun posts(creatorId: String, channelId: String? = null, limit: Int = 20, fetchAfter: Int = 0): List<PostDto> =
+    suspend fun posts(creatorId: String, limit: Int = 20, fetchAfter: Int = 0): List<PostDto> =
         get("/api/v3/content/creator", ListSerializer(PostDto.serializer())) {
             addQueryParameter("id", creatorId)
-            channelId?.let { addQueryParameter("channel", it) }
             addQueryParameter("limit", limit.toString())
             if (fetchAfter > 0) addQueryParameter("fetchAfter", fetchAfter.toString())
             addQueryParameter("hasVideo", "true")

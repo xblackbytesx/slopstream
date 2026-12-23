@@ -8,6 +8,7 @@ import com.xblackbytesx.slopstream.core.DownloadOffer
 import com.xblackbytesx.slopstream.core.DownloadStream
 import com.xblackbytesx.slopstream.core.Segmented
 import com.xblackbytesx.slopstream.core.SourceCapabilities
+import com.xblackbytesx.slopstream.core.SourceException
 import com.xblackbytesx.slopstream.core.playback.VideoCandidate
 import com.xblackbytesx.slopstream.core.playback.VideoDetails
 import com.xblackbytesx.slopstream.data.Clock
@@ -39,6 +40,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 
 /** The download queue (decision 24) against a real (in-memory) Room database and a test server. */
 @RunWith(RobolectricTestRunner::class)
@@ -280,6 +282,33 @@ class DownloadsTest {
         source.offer = offer(server.url("/video").toString(), server.url("/audio").toString())
         assertTrue(d.runQueue())
         assertEquals(DownloadState.DONE.name, db.downloads().get("yt", "v1")!!.state)
+    }
+
+    @Test
+    fun aNetworkLostWhileLookingUpTheStreamWaitsToo() = runTest {
+        val offer = source.offer!!
+        val d = Downloads(
+            tmp.root, db.downloads(),
+            Sources(object : FakeSource() {
+                override suspend fun downloadStream(videoId: String, streamId: String) = throw SourceException("Request failed", IOException("timeout"))
+            }),
+            Settings(ApplicationProvider.getApplicationContext()), clock, OkHttpClient(), DownloadScheduler { kicks++ },
+            { input, output -> extractor.extract(input, output) }, RangeFetcher(OkHttpClient()), backgroundScope,
+        )
+        d.start("yt", offer, offer.videos.single())
+        assertFalse(d.runQueue())
+        assertEquals(DownloadState.QUEUED.name, db.downloads().get("yt", "v1")!!.state)
+    }
+
+    @Test
+    fun aFileThatIsNotThereFailsAndLetsTheNextOneThrough() = runTest {
+        source.offer = offer(server.url("/missing").toString(), server.url("/audio").toString())
+        val d = downloads()
+        queued(d)
+        assertTrue("the queue went on", d.runQueue())
+        val failed = db.downloads().get("yt", "v1")!!
+        assertEquals(DownloadState.FAILED.name, failed.state)
+        assertEquals("Download failed (HTTP 404)", failed.error)
     }
 
     @Test

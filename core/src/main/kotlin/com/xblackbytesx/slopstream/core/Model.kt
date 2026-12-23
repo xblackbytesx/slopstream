@@ -136,6 +136,16 @@ data class CommentsPage(
     class Cursor(val handle: Any)
 }
 
+/** One page of a video search, in the service's own order ([ContentSource.searchVideos]). */
+data class SearchPage(
+    val items: List<VideoItem>,
+    /** Null when there is nothing more. */
+    val next: Cursor? = null,
+) {
+    /** Opaque: only the source that made it reads it. */
+    class Cursor(val handle: Any)
+}
+
 /** One page of a channel's uploads of one kind, newest first ([ContentSource.channelPage]). */
 data class ArchivePage(
     val items: List<VideoItem>,

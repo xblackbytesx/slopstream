@@ -66,7 +66,7 @@ class TvNavigationTest {
         rule.setContent {
             SlopstreamTheme(isTv = true) {
                 Column {
-                    SearchBar(query = "linus", global = false, onQuery = {}, onGlobal = {}, onSubmit = {}, globalService = null)
+                    SearchBar(query = "linus", service = null, libraryOnly = true, onQuery = {}, onLibraryOnly = {}, onSubmit = {})
                     Text("First result", Modifier.testTag("result").focusable())
                 }
             }

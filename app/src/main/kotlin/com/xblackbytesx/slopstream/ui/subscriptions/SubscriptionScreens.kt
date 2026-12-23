@@ -1,5 +1,8 @@
 package com.xblackbytesx.slopstream.ui.subscriptions
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.xblackbytesx.slopstream.ui.comments.compact
 import com.xblackbytesx.slopstream.ui.components.listEnd
 
 import androidx.compose.runtime.getValue
@@ -286,7 +289,7 @@ fun AddChannelScreen(vm: AddChannelViewModel = hiltViewModel()) {
         }
         when {
             state.searching -> Row(Modifier.fillMaxWidth().padding(32.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator(color = Palette.Accent) }
-            state.error != null -> Text(state.error!!, color = Palette.TextDim, modifier = Modifier.padding(horizontal = dims.gutter))
+            state.error != null -> Text(state.error.orEmpty(), color = Palette.TextDim, modifier = Modifier.padding(horizontal = dims.gutter))
         }
         LazyColumn(
             contentPadding = PaddingValues(start = dims.gutter, end = dims.gutter, bottom = listEnd()),
@@ -305,7 +308,7 @@ internal fun ChannelResult(c: Channel, subscribed: Boolean, onToggle: () -> Unit
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(c.name, style = MaterialTheme.typography.titleSmall)
-                c.subscriberCount?.let { Text(formatCount(it) + " subscribers", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim) }
+                c.subscriberCount?.let { Text(compact(it) + " subscribers", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim) }
             }
             if (subscribed) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -333,7 +336,7 @@ fun ImportScreen(vm: ImportViewModel = hiltViewModel()) {
     // A TV rarely has a file picker: open the LAN page right away there.
     LaunchedEffect(isTv) { if (isTv) startLan() }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = dims.gutter).padding(bottom = listEnd(0.dp)), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = dims.gutter).padding(bottom = listEnd(0.dp)), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ScreenHeader("Import subscriptions", modifier = Modifier.padding(start = 0.dp))
         Text(
             "NewPipe: Settings → Backup and restore → Export database (zip), or Subscriptions → ⋮ → Export to file (json). " +
@@ -383,10 +386,4 @@ fun ImportScreen(vm: ImportViewModel = hiltViewModel()) {
         }
         state.error?.let { Text(it, color = Palette.Live) }
     }
-}
-
-private fun formatCount(n: Long): String = when {
-    n >= 1_000_000 -> "%.1fM".format(n / 1_000_000.0).replace(".0M", "M")
-    n >= 1_000 -> "%.1fK".format(n / 1_000.0).replace(".0K", "K")
-    else -> n.toString()
 }

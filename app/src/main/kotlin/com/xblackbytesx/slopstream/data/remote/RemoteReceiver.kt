@@ -6,27 +6,32 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.xblackbytesx.slopstream.core.SourceKey
 import com.xblackbytesx.slopstream.data.AccountStatus
 import com.xblackbytesx.slopstream.data.Accounts
+import com.xblackbytesx.slopstream.data.attempt
 import com.xblackbytesx.slopstream.data.sync.SyncEngine
 import com.xblackbytesx.slopstream.data.sync.SyncException
 import com.xblackbytesx.slopstream.data.sync.SyncRefusedException
+import com.xblackbytesx.slopstream.data.sync.SyncUnauthorizedException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -65,7 +70,7 @@ class RemoteReceiver @Inject constructor(
     fun start() {
         scope.launch {
             for (r in reports) {
-                runCatching { engine.remote()?.report(r) }
+                attempt { engine.remote()?.report(r) }
             }
         }
         scope.launch {
@@ -86,7 +91,7 @@ class RemoteReceiver @Inject constructor(
                     loop = scope.launch { run() }
                 } else if (waiting) {
                     // Shown as closed on every phone at once, not 35 s later.
-                    scope.launch { runCatching { engine.remote()?.offline() } }
+                    scope.launch { attempt { engine.remote()?.offline() } }
                 }
                 waiting = on
             }
@@ -95,7 +100,7 @@ class RemoteReceiver @Inject constructor(
 
     private suspend fun run() {
         var since: Long? = null
-        while (scope.isActive) {
+        while (currentCoroutineContext().isActive) {
             engine.config.first { it.connected }
             val api = engine.remote()
             if (api == null) {
@@ -112,6 +117,9 @@ class RemoteReceiver @Inject constructor(
                 // A server from before playing on a TV, or this device stopped being a player
                 // there (the website): ask again much later; Players stops this loop meanwhile.
                 delay(OLD_SERVER_MS)
+            } catch (e: SyncUnauthorizedException) {
+                // The token was revoked: nothing to ask until the user connects again.
+                withTimeoutOrNull(OLD_SERVER_MS) { engine.config.drop(1).first { it.connected && it.lastError == null } }
             } catch (e: SyncException) {
                 delay(RETRY_MS)
             }

@@ -7,6 +7,7 @@ import com.xblackbytesx.slopstream.core.ContentSource
 import com.xblackbytesx.slopstream.core.DownloadOffer
 import com.xblackbytesx.slopstream.core.DownloadStream
 import com.xblackbytesx.slopstream.core.SourceCapabilities
+import com.xblackbytesx.slopstream.core.SearchPage
 import com.xblackbytesx.slopstream.core.SourceKey
 import com.xblackbytesx.slopstream.core.VideoItem
 import com.xblackbytesx.slopstream.core.VideoKind
@@ -25,7 +26,7 @@ open class FakeSource(
     override val key: SourceKey = SourceKey.YOUTUBE,
     override val capabilities: SourceCapabilities =
         SourceCapabilities(
-            needsLogin = false, hasShorts = true, hasLive = true, canSearchChannels = true, enrichesDurations = true,
+            needsLogin = false, hasShorts = true, hasLive = true, canSearchChannels = true, canSearchVideos = true, enrichesDurations = true,
             archiveKinds = setOf(VideoKind.VIDEO, VideoKind.SHORT, VideoKind.LIVE),
         ),
 ) : ContentSource {
@@ -65,8 +66,18 @@ open class FakeSource(
     override suspend fun downloadStream(videoId: String, streamId: String): DownloadStream =
         offer!!.let { o -> (o.videos + listOfNotNull(o.audio)).first { it.id == streamId } }
 
-    override suspend fun searchChannels(query: String): List<Channel> = emptyList()
-    override suspend fun searchVideos(query: String): List<VideoItem> = emptyList()
+    /** What [searchChannels] finds, and [searchVideos] by page; the cursor is the next page's index. */
+    var channelsFound: List<Channel> = emptyList()
+    var videoPages: () -> List<List<VideoItem>> = { emptyList() }
+    val searched = mutableListOf<String>()
+
+    override suspend fun searchChannels(query: String): List<Channel> = channelsFound
+    override suspend fun searchVideos(query: String, from: SearchPage.Cursor?): SearchPage {
+        searched += query
+        val pages = videoPages()
+        val at = from?.handle as? Int ?: 0
+        return SearchPage(pages.getOrElse(at) { emptyList() }, if (at + 1 < pages.size) SearchPage.Cursor(at + 1) else null)
+    }
     override suspend fun resolveChannel(input: String): Channel = Channel(key, input, input, "")
     override suspend fun fetchChannelFeed(channelId: String): ChannelFeed {
         fetched += channelId

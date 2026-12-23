@@ -23,8 +23,6 @@ object SubscriptionImport {
         val subscriptions: List<ImportedSubscription>,
         /** URLs without a channel id, to resolve over the network. */
         val unresolved: List<Pair<String, String>>,
-        /** Entries for other services (SoundCloud, PeerTube…) that were skipped. */
-        val skippedOtherServices: Int,
     )
 
     /** NewPipe's service id for YouTube in exports and its database. */
@@ -44,11 +42,12 @@ object SubscriptionImport {
         return fromNewPipeRows(rows)
     }
 
-    /** (service_id, url, name) rows, from the JSON export or the `subscriptions` table. */
-    fun fromNewPipeRows(rows: List<Triple<Int, String, String>>): ImportResult {
-        val yt = rows.filter { it.first == NEWPIPE_YOUTUBE_SERVICE_ID }
-        return collect(yt.map { it.second to it.third }, skipped = rows.size - yt.size)
-    }
+    /**
+     * (service_id, url, name) rows, from the JSON export or the `subscriptions` table. Those of
+     * other services (SoundCloud, PeerTube…) are skipped.
+     */
+    fun fromNewPipeRows(rows: List<Triple<Int, String, String>>): ImportResult =
+        collect(rows.filter { it.first == NEWPIPE_YOUTUBE_SERVICE_ID }.map { it.second to it.third })
 
     /**
      * Google Takeout `subscriptions.csv`: a header row (localised) then
@@ -63,10 +62,10 @@ object SubscriptionImport {
             .map { cols -> (if (YoutubeIds.isChannelId(cols[0])) cols[0] else cols[1]) to cols.getOrElse(2) { "" } }
             .toList()
         if (rows.isEmpty() && text.isNotBlank()) throw ImportFormatException("No channels found; is this Takeout's subscriptions.csv?")
-        return collect(rows, skipped = 0)
+        return collect(rows)
     }
 
-    private fun collect(urlAndName: List<Pair<String, String>>, skipped: Int): ImportResult {
+    private fun collect(urlAndName: List<Pair<String, String>>): ImportResult {
         val subs = LinkedHashMap<String, ImportedSubscription>()
         val unresolved = ArrayList<Pair<String, String>>()
         for ((url, name) in urlAndName) {
@@ -74,7 +73,7 @@ object SubscriptionImport {
             if (id == null) unresolved += url to name
             else subs.putIfAbsent(id, ImportedSubscription(SourceKey.YOUTUBE, id, name))
         }
-        return ImportResult(subs.values.toList(), unresolved.distinctBy { it.first }, skipped)
+        return ImportResult(subs.values.toList(), unresolved.distinctBy { it.first })
     }
 
     internal fun splitCsvLine(line: String): List<String> {

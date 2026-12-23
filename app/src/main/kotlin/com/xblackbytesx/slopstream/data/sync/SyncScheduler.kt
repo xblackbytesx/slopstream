@@ -1,12 +1,13 @@
 package com.xblackbytesx.slopstream.data.sync
 
-import com.xblackbytesx.slopstream.data.remote.Players
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.xblackbytesx.slopstream.data.Accounts
 import com.xblackbytesx.slopstream.data.FeedRepository
+import com.xblackbytesx.slopstream.data.attempt
 import com.xblackbytesx.slopstream.data.db.AppDatabase
+import com.xblackbytesx.slopstream.data.remote.Players
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -81,9 +82,9 @@ class SyncScheduler @Inject constructor(
     /** Feeds for channels and services that arrived from the server. */
     private suspend fun follow(outcome: SyncOutcome) {
         outcome.newChannels.groupBy({ it.first }, { it.second }).forEach { (source, ids) ->
-            if (source !in outcome.newSessions) runCatching { feed.refreshChannels(source, ids) }
+            if (source !in outcome.newSessions) attempt { feed.refreshChannels(source, ids) }
         }
-        outcome.newSessions.forEach { runCatching { feed.refreshSource(it) } }
+        outcome.newSessions.forEach { attempt { feed.refreshSource(it) } }
     }
 
     private companion object {

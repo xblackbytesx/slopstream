@@ -2,9 +2,11 @@ package com.xblackbytesx.slopstream.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -38,7 +40,8 @@ enum class VideoLayout(val label: String) {
     LIST("List"),
 }
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore("settings")
+/** A damaged file starts over with the defaults; without this the app would crash on every start. */
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore("settings", ReplaceFileCorruptionHandler { emptyPreferences() })
 
 data class AppSettings(
     val cap: QualityCap,

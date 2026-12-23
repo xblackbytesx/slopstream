@@ -70,7 +70,6 @@ import com.xblackbytesx.slopstream.ui.player.PlayerAction
 import com.xblackbytesx.slopstream.ui.player.PlayerHeader
 import com.xblackbytesx.slopstream.ui.player.VideoPanelContent
 import com.xblackbytesx.slopstream.ui.subscriptions.SubscriptionList
-import com.xblackbytesx.slopstream.ui.theme.Palette
 import com.xblackbytesx.slopstream.ui.theme.SlopstreamTheme
 import kotlinx.coroutines.flow.flowOf
 import org.json.JSONArray

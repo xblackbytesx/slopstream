@@ -15,6 +15,7 @@ import androidx.media3.common.Player
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
@@ -46,7 +47,11 @@ object PlaybackLog {
     fun init(app: Application) {
         file = File(app.filesDir, "playback-log.txt")
         am = app.getSystemService(ActivityManager::class.java)
-        _lines.value = runCatching { file.readLines().takeLast(KEEP) }.getOrDefault(emptyList())
+        // Not on the main thread, where this runs; ahead of every write, so nothing doubles.
+        disk.execute {
+            val saved = runCatching { file.readLines() }.getOrDefault(emptyList())
+            _lines.update { (saved + it).takeLast(KEEP) }
+        }
         add("app process started")
         ContextCompat.registerReceiver(
             app,
@@ -90,7 +95,7 @@ object PlaybackLog {
     fun add(event: String) {
         if (!::file.isInitialized) return
         val line = "${TIME.format(Instant.now())} $event | ${state()}"
-        _lines.value = (_lines.value + line).takeLast(KEEP)
+        _lines.update { (it + line).takeLast(KEEP) }
         disk.execute {
             runCatching {
                 file.appendText(line + "\n")

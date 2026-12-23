@@ -6,8 +6,6 @@ import com.xblackbytesx.slopstream.data.FeedRepository
 import com.xblackbytesx.slopstream.data.db.AppDatabase
 import com.xblackbytesx.slopstream.data.db.FeedItemEntity
 import com.xblackbytesx.slopstream.data.db.SubscriptionEntity
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,15 +28,9 @@ class ServerFeed @Inject constructor(
     private val feed = db.feed()
     private val subs = db.subscriptions()
 
-    private suspend fun api(): SyncApi? {
-        val server = store.current().server ?: return null
-        val token = withContext(Dispatchers.IO) { store.token() } ?: return null
-        return apis.create(server, token)
-    }
-
     /** Pull-to-refresh: the server fetches this person's channels now (it waits a little). */
     suspend fun refresh() {
-        val api = api() ?: return
+        val api = apis.connected(store) ?: return
         try {
             api.refreshFeed()
         } catch (e: SyncException) {
@@ -52,7 +44,7 @@ class ServerFeed @Inject constructor(
     /** Fills the cache for [channels]; returns the ones this device must fetch itself. */
     suspend fun pull(channels: List<SubscriptionEntity>): List<SubscriptionEntity> {
         if (channels.isEmpty()) return channels
-        val api = api() ?: return channels
+        val api = apis.connected(store) ?: return channels
         val revs = channels.associate { key(it.source, it.remoteId) to it.feedRev }.toMutableMap()
         var statuses = emptyList<ChannelStatus>()
         try {

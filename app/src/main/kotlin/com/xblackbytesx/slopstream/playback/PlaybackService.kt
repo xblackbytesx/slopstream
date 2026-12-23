@@ -134,8 +134,15 @@ class PlaybackService : MediaSessionService() {
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0) stopSelf()
     }
 
+    /**
+     * Lets go of the session, which outlives this instance while paused in the background.
+     * Media3 doesn't: its controller for the notification stays connected, so on the next play
+     * this dead instance would ask to start itself, and the live one would take that for a
+     * stale start and stop: no foreground service, frozen soon after the screen goes off.
+     */
     override fun onDestroy() {
         PlaybackLog.add("service destroyed")
+        sessions.forEach(::removeSession)
         if (BackgroundAudio.service === this) BackgroundAudio.service = null
         super.onDestroy()
     }

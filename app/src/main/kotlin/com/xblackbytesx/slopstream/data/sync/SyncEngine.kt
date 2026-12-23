@@ -8,6 +8,7 @@ import com.xblackbytesx.slopstream.data.Clock
 import com.xblackbytesx.slopstream.data.Sources
 import com.xblackbytesx.slopstream.data.SubscriptionRepository
 import com.xblackbytesx.slopstream.data.db.AppDatabase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -31,6 +32,13 @@ fun interface SyncApiFactory {
 
 class OkHttpSyncApiFactory @Inject constructor(private val http: OkHttpClient) : SyncApiFactory {
     override fun create(server: String, token: String): SyncApi = SyncClient(http, server.toHttpUrl(), token)
+}
+
+/** The client for the connected server; null when there is none. */
+internal suspend fun SyncApiFactory.connected(store: SyncStore): SyncApi? {
+    val server = store.current().server ?: return null
+    val token = withContext(Dispatchers.IO) { store.token() } ?: return null
+    return create(server, token)
 }
 
 /** What a sync brought that the rest of the app acts on. */
@@ -140,11 +148,7 @@ class SyncEngine @Inject constructor(
     /** Playing on a TV goes through the connected server; null when there is none. */
     suspend fun remote(): RemoteApi? = api() as? RemoteApi
 
-    private suspend fun api(): SyncApi? {
-        val server = store.current().server ?: return null
-        val token = withContext(Dispatchers.IO) { store.token() } ?: return null
-        return apis.create(server, token)
-    }
+    private suspend fun api(): SyncApi? = apis.connected(store)
 
     /** One full sync; null when not connected or when it failed (the error is in [config]). */
     suspend fun sync(): SyncOutcome? = mutex.withLock {
@@ -154,8 +158,12 @@ class SyncEngine @Inject constructor(
             val outcome = run(api)
             store.update { it.copy(lastSyncAt = clock.now(), lastError = null) }
             outcome
-        } catch (e: SyncException) {
-            store.update { it.copy(lastError = e.message) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Not only the server's no: the Keystore or the database can fail too, and this runs
+            // in scopes where anything thrown would end the app.
+            store.update { it.copy(lastError = e.message ?: "The sync failed (${e.javaClass.simpleName})") }
             null
         } finally {
             _syncing.value = false
@@ -241,17 +249,20 @@ class SyncEngine @Inject constructor(
     private suspend fun flushSessions(api: SyncApi) {
         for ((id, op) in store.current().pending) {
             val key = SourceKey.entries.firstOrNull { it.id == id }
+            val sent = key?.let(accounts::secret)
             try {
                 when {
                     key == null -> {}
-                    op == SessionOp.PUT -> accounts.secret(key)?.let { api.putSession(id, SessionPut(it, accounts.account(key).username)) }
-                    else -> api.deleteSession(id, atService = false)
+                    op == SessionOp.PUT -> sent?.let { api.putSession(id, SessionPut(it, accounts.account(key).username)) }
+                    else -> api.deleteSession(id)
                 }
             } catch (e: SyncRefusedException) {
                 // The server checked it and the service said no: nothing to keep trying.
-                if (key != null && op == SessionOp.PUT) accounts.markExpired(key, report = false)
+                if (key != null && op == SessionOp.PUT && accounts.secret(key) == sent) accounts.markExpired(key, report = false)
             }
-            store.update { it.copy(pending = it.pending - id) }
+            // Signed in or out again while this one was out: that change still has to go up.
+            val current = key?.let(accounts::secret)
+            store.update { if (it.pending[id] == op && current == sent) it.copy(pending = it.pending - id) else it }
         }
     }
 

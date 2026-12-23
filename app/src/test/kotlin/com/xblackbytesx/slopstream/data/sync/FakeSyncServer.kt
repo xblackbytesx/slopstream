@@ -25,6 +25,9 @@ class FakeSyncServer : SyncApi {
     /** Runs while a sync request is "on the wire", before the server answers. */
     var during: (suspend () -> Unit)? = null
 
+    /** The same for a session going up. */
+    var duringPut: (suspend () -> Unit)? = null
+
     private fun key(source: String, id: String) = "$source:$id"
 
     private fun <T> merge(map: MutableMap<String, T>, key: String, baseRev: Long, updatedAt: Long, rev: (T) -> Long, updated: (T) -> Long, write: (Long) -> T): Boolean {
@@ -74,11 +77,12 @@ class FakeSyncServer : SyncApi {
     }
 
     override suspend fun putSession(source: String, put: SessionPut) {
+        duringPut?.let { duringPut = null; it() }
         if (put.value.startsWith("bad")) throw SyncRefusedException("signed out")
         sessions[source] = Triple(put.value, put.username, "ok")
     }
 
-    override suspend fun deleteSession(source: String, atService: Boolean) {
+    override suspend fun deleteSession(source: String) {
         sessions.remove(source)
     }
 
@@ -87,8 +91,6 @@ class FakeSyncServer : SyncApi {
         val s = sessions[source] ?: return
         if (fingerprint(s.first) == report.fingerprint) sessions[source] = s.copy(third = "expired")
     }
-
-    override suspend fun me(): Person = Person("Sam", "sam@example.com")
 
     /** The server's lists: rows and channel statuses, as its fetcher left them. */
     val feedRows = ArrayList<FeedRow>()

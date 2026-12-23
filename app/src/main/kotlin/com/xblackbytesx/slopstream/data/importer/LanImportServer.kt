@@ -2,26 +2,32 @@ package com.xblackbytesx.slopstream.data.importer
 
 import android.content.Context
 import android.net.ConnectivityManager
+import com.xblackbytesx.slopstream.data.attempt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.SocketException
 
 /**
  * A one-page HTTP server for getting things onto a TV, where typing is slow and there is often
  * no file picker: open the shown address on a phone or laptop in the same network, pick an
  * export or paste text there. Runs only while its screen is open; accepts one upload at a
- * time, at most [MAX_BODY] bytes, and serves nothing but [page].
+ * time, at most [MAX_BODY] bytes, and serves nothing but [page]. Only that page may upload:
+ * another website open in the same browser is turned away by its Origin, or by the Host when
+ * it points its own name at this address.
  */
 class LanImportServer(
     private val context: Context,
@@ -30,22 +36,44 @@ class LanImportServer(
 ) {
     private var server: ServerSocket? = null
     private var job: Job? = null
+    private val uploads = Mutex()
 
     /** Starts listening and returns the address to show, or null without a LAN address. */
     fun start(scope: CoroutineScope): String? {
-        val ip = lanAddress() ?: return null
-        val socket = ServerSocket().apply {
-            reuseAddress = true
-            bind(InetSocketAddress(ip, PORTS.firstOrNull { p -> runCatching { ServerSocket(p).close() }.isSuccess } ?: 0))
-        }
+        return listen(scope, lanAddress() ?: return null)
+    }
+
+    internal fun listen(scope: CoroutineScope, ip: InetAddress): String {
+        val socket = bind(ip)
+        val host = "${ip.hostAddress}:${socket.localPort}"
         server = socket
         job = scope.launch(Dispatchers.IO) {
             while (isActive) {
-                val client = try { socket.accept() } catch (e: SocketException) { break }
-                client.use { handle(it) }
+                val client = try { socket.accept() } catch (e: IOException) { break }
+                // Each on its own: a browser holding a spare connection open must not keep the
+                // upload waiting, and one that hangs up ends only its own.
+                launch {
+                    try {
+                        client.use { handle(it, host) }
+                    } catch (e: IOException) {
+                        // Gone or too slow.
+                    }
+                }
             }
         }
-        return "http://${ip.hostAddress}:${socket.localPort}"
+        return "http://$host"
+    }
+
+    private fun bind(ip: InetAddress): ServerSocket {
+        for (port in PORTS) {
+            val socket = ServerSocket().apply { reuseAddress = true }
+            try {
+                return socket.apply { bind(InetSocketAddress(ip, port)) }
+            } catch (e: IOException) {
+                socket.close()
+            }
+        }
+        return ServerSocket().apply { bind(InetSocketAddress(ip, 0)) }
     }
 
     fun stop() {
@@ -54,7 +82,7 @@ class LanImportServer(
         server = null
     }
 
-    private suspend fun handle(socket: Socket) {
+    private suspend fun handle(socket: Socket, host: String) {
         socket.soTimeout = 30_000
         val input = BufferedInputStream(socket.getInputStream())
         val out = socket.getOutputStream()
@@ -63,23 +91,29 @@ class LanImportServer(
         while (true) {
             val line = readLine(input) ?: return
             if (line.isEmpty()) break
+            if (headers.size >= MAX_HEADERS) return
             val i = line.indexOf(':')
             if (i > 0) headers[line.substring(0, i).trim().lowercase()] = line.substring(i + 1).trim()
         }
         val (method, path) = requestLine.split(' ').let { (it.getOrNull(0) ?: "") to (it.getOrNull(1) ?: "/") }
         when {
+            headers["host"] != host || headers["origin"].let { it != null && it != "http://$host" } ->
+                respond(out, 403, "text/plain; charset=utf-8", "Open http://$host")
             method == "GET" && path == "/" -> respond(out, 200, "text/html; charset=utf-8", page)
             method == "POST" && path == "/upload" -> {
                 val length = headers["content-length"]?.toLongOrNull() ?: -1
                 if (length !in 1..MAX_BODY) return respond(out, 413, "text/plain; charset=utf-8", "Too large or empty")
-                val body = ByteArray(length.toInt())
-                var read = 0
-                while (read < body.size) {
-                    val n = input.read(body, read, body.size - read)
-                    if (n < 0) break
-                    read += n
+                val message = uploads.withLock {
+                    val body = ByteArray(length.toInt())
+                    var read = 0
+                    while (read < body.size) {
+                        val n = input.read(body, read, body.size - read)
+                        // Cut off half way: half an export is not imported.
+                        if (n < 0) return
+                        read += n
+                    }
+                    attempt { onUpload(body) }.getOrElse { "Import failed: ${it.message}" }
                 }
-                val message = runCatching { onUpload(body.copyOf(read)) }.getOrElse { "Import failed: ${it.message}" }
                 respond(out, 200, "text/plain; charset=utf-8", message)
             }
             else -> respond(out, 404, "text/plain; charset=utf-8", "Not found")
@@ -88,7 +122,7 @@ class LanImportServer(
 
     private fun respond(out: OutputStream, code: Int, type: String, body: String) {
         val bytes = body.toByteArray()
-        val status = when (code) { 200 -> "OK"; 404 -> "Not Found"; else -> "Payload Too Large" }
+        val status = when (code) { 200 -> "OK"; 403 -> "Forbidden"; 404 -> "Not Found"; else -> "Payload Too Large" }
         out.write("HTTP/1.1 $code $status\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
         out.write(bytes)
         out.flush()
@@ -112,7 +146,8 @@ class LanImportServer(
     }
 
     companion object {
-        private const val MAX_BODY = 50L * 1024 * 1024
+        const val MAX_BODY = 50L * 1024 * 1024
+        private const val MAX_HEADERS = 100
         private val PORTS = listOf(8765, 8766, 8767)
 
         /** Shared look of the LAN pages: dark, one column, readable on a phone. */

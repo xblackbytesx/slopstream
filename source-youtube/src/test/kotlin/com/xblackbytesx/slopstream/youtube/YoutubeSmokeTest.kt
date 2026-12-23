@@ -51,7 +51,7 @@ class YoutubeSmokeTest {
     fun channelFeedShortsLinkHint() {
         // Informational: tells us whether the plain channel feed marks Shorts by link, which
         // the fallback path relies on.
-        val req = okhttp3.Request.Builder().url(YoutubeIds.channelFeedUrl(channel)).build()
+        val req = okhttp3.Request.Builder().url("https://www.youtube.com/feeds/videos.xml?channel_id=$channel").build()
         val feed = client.newCall(req).execute().use { RssParser.parse(it.body.byteStream()) }
         val shortLinks = feed.entries.count { "/shorts/" in it.link }
         println("channel feed: ${feed.entries.size} entries, $shortLinks with /shorts/ links")
@@ -120,11 +120,15 @@ class YoutubeSmokeTest {
 
     @Test
     fun videoSearchReturnsChannelIds() = runTest(timeout = 2.minutes) {
-        val found = source.searchVideos("linus tech tips water cooling")
+        val page = source.searchVideos("linus tech tips water cooling")
+        val found = page.items
         println("video search: ${found.size} results; " + found.take(5).map { "${it.kind} ${it.remoteId} [${it.channelId}] ${it.channelName} | ${it.title.take(40)} | ${it.durationSec}s" })
         assertTrue("no results", found.isNotEmpty())
         assertTrue("results without a UC channel id", found.all { YoutubeIds.isChannelId(it.channelId) })
         assertTrue("LTT not among the uploaders", found.any { it.channelId == channel })
+        val more = source.searchVideos("linus tech tips water cooling", page.next).items
+        println("second page: ${more.size} results")
+        assertTrue("no second page", more.any { m -> found.none { it.remoteId == m.remoteId } })
     }
 
     /**

@@ -16,10 +16,11 @@ interface ContentSource {
     suspend fun searchChannels(query: String): List<Channel>
 
     /**
-     * The service's own video search, beyond the user's subscriptions. Only ever run when the
-     * user asks for it on the Search screen ([SourceCapabilities.canSearchVideos]).
+     * The service's own video search, beyond the user's subscriptions, a page at a time; the first
+     * when [from] is null. Only ever run when a search is submitted on the Search screen
+     * ([SourceCapabilities.canSearchVideos]).
      */
-    suspend fun searchVideos(query: String): List<VideoItem>
+    suspend fun searchVideos(query: String, from: SearchPage.Cursor? = null): SearchPage
 
     /** The channels the signed-in account subscribes to ([SourceCapabilities.accountSubscriptions]). */
     suspend fun accountSubscriptions(): List<Channel> = emptyList()

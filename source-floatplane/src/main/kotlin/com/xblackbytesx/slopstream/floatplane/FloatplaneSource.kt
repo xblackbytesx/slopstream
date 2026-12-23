@@ -11,6 +11,7 @@ import com.xblackbytesx.slopstream.core.Segmented
 import com.xblackbytesx.slopstream.core.SourceAuthException
 import com.xblackbytesx.slopstream.core.SourceCapabilities
 import com.xblackbytesx.slopstream.core.SourceException
+import com.xblackbytesx.slopstream.core.SearchPage
 import com.xblackbytesx.slopstream.core.SourceKey
 import com.xblackbytesx.slopstream.core.SourceUnavailableException
 import com.xblackbytesx.slopstream.core.VideoItem
@@ -73,7 +74,7 @@ class FloatplaneSource(
     override suspend fun searchChannels(query: String): List<Channel> =
         if (site.globalSubscriptions) api.creators(query.trim()).map { FloatplaneMapping.channel(it, site) } else emptyList()
 
-    override suspend fun searchVideos(query: String): List<VideoItem> = emptyList()
+    override suspend fun searchVideos(query: String, from: SearchPage.Cursor?): SearchPage = SearchPage(emptyList())
 
     override suspend fun resolveChannel(input: String): Channel =
         throw SourceUnavailableException("Pick ${site.name} creators from its list")

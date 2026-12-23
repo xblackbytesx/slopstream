@@ -8,3 +8,6 @@ build-output
 *.iml
 local.properties
 .secrets
+keystore.properties
+keystore/*.jks
+keystore/*.base64

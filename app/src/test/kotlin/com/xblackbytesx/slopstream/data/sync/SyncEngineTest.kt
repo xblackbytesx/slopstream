@@ -203,6 +203,33 @@ class SyncEngineTest {
     }
 
     @Test
+    fun aSignInWhileTheLastOneGoesUpGoesUpToo() = runTest {
+        val phone = Device(SourceKey.FLOATPLANE)
+        phone.connect()
+        server.duringPut = {
+            phone.accounts.save(SourceKey.FLOATPLANE, "session-fp-2", "user")
+            phone.engine.sessionSignedIn(SourceKey.FLOATPLANE)
+        }
+        phone.engine.sync()
+        phone.engine.sync()
+        assertEquals("session-fp-2", server.sessions["fp"]?.first)
+        assertEquals("session-fp-2", phone.accounts.secret(SourceKey.FLOATPLANE))
+        assertTrue(phone.store.current().pending.isEmpty())
+    }
+
+    @Test
+    fun aFailureThatIsNotTheServersIsReportedNotThrown() = runTest {
+        val phone = Device()
+        val broken = object : SyncApi by server {
+            override suspend fun sync(request: SyncRequest): SyncResponse = throw IllegalStateException("the Keystore said no")
+        }
+        val engine = SyncEngine(phone.db, phone.store, phone.accounts, phone.sources, phone.subs, clock) { _, _ -> broken }
+        engine.connect("https://s.example/", "ss_t", person, replace = false)
+        assertNull(engine.sync())
+        assertEquals("the Keystore said no", phone.store.current().lastError)
+    }
+
+    @Test
     fun withoutAServerNothingHappens() = runTest {
         val phone = Device(SourceKey.FLOATPLANE)
         phone.follow("UC1")

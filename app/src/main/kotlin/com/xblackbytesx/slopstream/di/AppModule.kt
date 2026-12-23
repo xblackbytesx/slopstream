@@ -1,7 +1,5 @@
 package com.xblackbytesx.slopstream.di
 
-import javax.inject.Named
-import com.xblackbytesx.slopstream.device.DeviceCheck
 import android.content.Context
 import androidx.room.Room
 import com.xblackbytesx.slopstream.core.ContentSource
@@ -11,6 +9,7 @@ import com.xblackbytesx.slopstream.data.FloatplaneSites
 import com.xblackbytesx.slopstream.data.KeystoreSecretStore
 import com.xblackbytesx.slopstream.data.SecretStore
 import com.xblackbytesx.slopstream.data.TokenStore
+import com.xblackbytesx.slopstream.data.withHttpRules
 import com.xblackbytesx.slopstream.data.db.AppDatabase
 import com.xblackbytesx.slopstream.data.download.AudioExtractor
 import com.xblackbytesx.slopstream.data.download.DownloadScheduler
@@ -20,6 +19,7 @@ import com.xblackbytesx.slopstream.data.db.DownloadDao
 import com.xblackbytesx.slopstream.data.db.FeedDao
 import com.xblackbytesx.slopstream.data.db.SubscriptionDao
 import com.xblackbytesx.slopstream.data.db.WatchDao
+import com.xblackbytesx.slopstream.device.DeviceCheck
 import com.xblackbytesx.slopstream.data.sync.DataStoreSyncStore
 import com.xblackbytesx.slopstream.data.sync.OkHttpSyncApiFactory
 import com.xblackbytesx.slopstream.data.sync.SyncApiFactory
@@ -44,6 +44,7 @@ import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import javax.inject.Named
 import javax.inject.Singleton
 
 @Module
@@ -57,6 +58,7 @@ object AppModule {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+        .withHttpRules()
         .build()
 
     @Provides

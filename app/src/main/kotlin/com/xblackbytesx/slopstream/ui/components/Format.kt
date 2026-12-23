@@ -39,9 +39,10 @@ fun formatPosition(ms: Long): String = formatDuration((ms / 1000).coerceAtLeast(
  */
 fun matchesWords(text: String, query: String): Boolean {
     val haystack = fold(text)
-    return query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.all { fold(it) in haystack }
+    return query.trim().split(SPACES).filter { it.isNotEmpty() }.all { fold(it) in haystack }
 }
 
 private val MARKS = Regex("\\p{M}+")
+private val SPACES = Regex("\\s+")
 
 private fun fold(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD).replace(MARKS, "").lowercase()

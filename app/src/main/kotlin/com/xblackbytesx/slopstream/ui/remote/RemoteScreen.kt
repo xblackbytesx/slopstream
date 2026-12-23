@@ -1,5 +1,8 @@
 package com.xblackbytesx.slopstream.ui.remote
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.xblackbytesx.slopstream.ui.components.listEnd
 
 import android.os.SystemClock
@@ -71,7 +74,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -86,7 +88,8 @@ data class RemoteUiState(
     /** Where the TV is now, as far as this phone can tell. */
     fun positionAt(elapsed: Long): Long {
         val n = now ?: return 0
-        val moved = if (n.state == PlayState.PLAYING) elapsed - receivedAt else 0
+        // The screen's clock ticks: right after a status it is still behind it.
+        val moved = if (n.state == PlayState.PLAYING) (elapsed - receivedAt).coerceAtLeast(0) else 0
         val p = n.positionMs + moved
         return if (n.durationMs > 0) p.coerceIn(0, n.durationMs) else p.coerceAtLeast(0)
     }
@@ -102,27 +105,26 @@ class RemoteViewModel @Inject constructor(
     private val _state = MutableStateFlow(RemoteUiState())
     val state: StateFlow<RemoteUiState> = _state.asStateFlow()
 
-    init {
-        viewModelScope.launch {
-            var since: Long? = null
-            while (isActive) {
-                val api = engine.remote()
-                if (api == null) {
-                    _state.update { it.copy(loaded = true, error = "Not connected to a sync server") }
-                    return@launch
-                }
-                try {
-                    val s = api.status(route.target, since)
-                    since = s.generation
-                    _state.value = RemoteUiState(loaded = true, online = s.online, now = s.nowPlaying, receivedAt = SystemClock.elapsedRealtime())
-                } catch (e: SyncRefusedException) {
-                    // Unshared, disconnected, or a server that has no remote.
-                    _state.update { it.copy(loaded = true, online = false, now = null, error = "${route.name} is no longer available.") }
-                    delay(RETRY_MS)
-                } catch (e: SyncException) {
-                    _state.update { it.copy(error = e.message) }
-                    delay(RETRY_MS)
-                }
+    /** Long-polls until cancelled: the screen runs it only while it shows. */
+    suspend fun follow() {
+        var since: Long? = null
+        while (true) {
+            val api = engine.remote()
+            if (api == null) {
+                _state.update { it.copy(loaded = true, error = "Not connected to a sync server") }
+                return
+            }
+            try {
+                val s = api.status(route.target, since)
+                since = s.generation
+                _state.value = RemoteUiState(loaded = true, online = s.online, now = s.nowPlaying, receivedAt = SystemClock.elapsedRealtime())
+            } catch (e: SyncRefusedException) {
+                // Unshared, disconnected, or a server that has no remote.
+                _state.update { it.copy(loaded = true, online = false, now = null, error = "${route.name} is no longer available.") }
+                delay(RETRY_MS)
+            } catch (e: SyncException) {
+                _state.update { it.copy(error = e.message) }
+                delay(RETRY_MS)
             }
         }
     }
@@ -147,6 +149,8 @@ class RemoteViewModel @Inject constructor(
 @Composable
 fun RemoteScreen(onBack: () -> Unit, vm: RemoteViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(vm, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.follow() } }
     val now = state.now?.takeIf { !it.state.final }
     val status = when {
         !state.loaded -> null

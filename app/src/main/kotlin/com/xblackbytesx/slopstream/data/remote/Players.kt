@@ -1,5 +1,6 @@
 package com.xblackbytesx.slopstream.data.remote
 
+import com.xblackbytesx.slopstream.data.attempt
 import com.xblackbytesx.slopstream.data.sync.SyncEngine
 import com.xblackbytesx.slopstream.data.sync.SyncException
 import com.xblackbytesx.slopstream.data.sync.SyncRefusedException
@@ -69,7 +70,7 @@ class Players @Inject constructor(
         } catch (e: SyncRefusedException) {
             // A server from before players: TVs receive as they used to, the list is the open ones.
             store.update { it.copy(player = defaultPlayer) }
-            _others.value = runCatching { api.targets().targets }.getOrDefault(emptyList())
+            _others.value = attempt { api.targets().targets }.getOrDefault(emptyList())
         } catch (e: SyncException) {
             // Unreachable for now: keep what is known.
         }

@@ -15,7 +15,6 @@ data class RssEntry(
     val channelName: String,
     val published: Instant,
     val link: String,
-    val thumbnailUrl: String?,
 )
 
 data class RssFeed(
@@ -31,7 +30,6 @@ data class RssFeed(
 object RssParser {
     private const val ATOM = "http://www.w3.org/2005/Atom"
     private const val YT = "http://www.youtube.com/xml/schemas/2015"
-    private const val MEDIA = "http://search.yahoo.com/mrss/"
 
     fun parse(input: InputStream): RssFeed {
         val factory = DocumentBuilderFactory.newInstance().apply {
@@ -59,7 +57,6 @@ object RssParser {
                 channelName = author ?: feedAuthor.orEmpty(),
                 published = published,
                 link = e.children(ATOM, "link").firstOrNull()?.getAttribute("href").orEmpty(),
-                thumbnailUrl = e.child(MEDIA, "group")?.child(MEDIA, "thumbnail")?.getAttribute("url")?.takeIf { it.isNotBlank() },
             )
         }
         return RssFeed(feedChannelId?.takeIf { it.isNotBlank() }, feedAuthor?.takeIf { it.isNotBlank() }, entries)

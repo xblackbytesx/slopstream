@@ -36,7 +36,7 @@ RUN yes | sdkmanager --licenses >/dev/null \
         "platforms;${ANDROID_PLATFORM}" \
         "build-tools;${BUILD_TOOLS_VERSION}"
 
-# Gradle (used directly; the project also ships a wrapper config for local devs)
+# Gradle (used directly; the project has no wrapper)
 RUN curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o /tmp/gradle.zip \
     && unzip -q /tmp/gradle.zip -d /opt \
     && ln -s "/opt/gradle-${GRADLE_VERSION}/bin/gradle" /usr/local/bin/gradle \

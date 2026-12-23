@@ -1,5 +1,6 @@
 package com.xblackbytesx.slopstream.youtube.innertube
 
+import com.xblackbytesx.slopstream.core.playback.HlsAttributes
 import com.xblackbytesx.slopstream.core.playback.VideoCandidate
 
 /**
@@ -53,7 +54,7 @@ internal object HlsMaster {
         for ((i, line) in lines.withIndex()) {
             if (!line.startsWith("#EXT-X-STREAM-INF:")) continue
             val url = lines.drop(i + 1).firstOrNull { it.isNotBlank() && !it.startsWith("#") }?.trim() ?: continue
-            val attrs = attributes(line.substringAfter(':'))
+            val attrs = HlsAttributes.of(line)
             val (w, h) = attrs["RESOLUTION"]?.split('x')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }
                 ?.let { it[0] to it[1] } ?: continue
             val codecs = attrs["CODECS"].orEmpty()
@@ -74,10 +75,4 @@ internal object HlsMaster {
         }
         return out
     }
-
-    /** `KEY=VALUE,KEY="quoted, with commas"` */
-    private fun attributes(s: String): Map<String, String> =
-        Regex("""([A-Z0-9-]+)=("[^"]*"|[^,]*)""").findAll(s).associate { m ->
-            m.groupValues[1] to m.groupValues[2].removeSurrounding("\"")
-        }
 }

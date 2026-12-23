@@ -18,6 +18,8 @@ class RemoteUiStateTest {
         assertEquals(13_000L, at(PlayState.PLAYING, 10_000).positionAt(4_000))
         assertEquals(100_000L, at(PlayState.PLAYING, 99_000).positionAt(60_000))
         assertEquals(10_000L, at(PlayState.PAUSED, 10_000).positionAt(60_000))
+        // Read by a clock that has not caught up with the report yet.
+        assertEquals(10_000L, at(PlayState.PLAYING, 10_000).positionAt(400))
         // A live stream has no end to stop at.
         assertEquals(70_000L, at(PlayState.PLAYING, 10_000, duration = 0).positionAt(61_000))
     }
