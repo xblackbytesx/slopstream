@@ -89,11 +89,15 @@ class SyncEngine @Inject constructor(
                 dao.clearSubscriptions()
                 dao.clearWatchLater()
                 dao.clearWatchState()
+                dao.clearPlaylists()
+                dao.clearPlaylistItems()
             } else {
                 // Revs from any earlier server mean nothing to this one.
                 dao.resendSubscriptions()
                 dao.resendWatchLater()
                 dao.resendWatchState()
+                dao.resendPlaylists()
+                dao.resendPlaylistItems()
             }
         }
         store.update {
@@ -179,12 +183,18 @@ class SyncEngine @Inject constructor(
             val subs = dao.unsyncedSubscriptions(MAX_CHANGES)
             val later = dao.unsyncedWatchLater(MAX_CHANGES)
             val states = dao.unsyncedWatchState(MAX_CHANGES)
+            val before = store.current()
+            // Only to a server known to keep them: an older one would drop them without a word.
+            val lists = if (before.playlists) dao.unsyncedPlaylists(MAX_CHANGES) else emptyList()
+            val items = if (before.playlists) dao.unsyncedPlaylistItems(MAX_CHANGES) else emptyList()
             val request = SyncRequest(
-                cursor = store.current().cursor,
+                cursor = before.cursor,
                 clientNow = clock.now(),
                 subscriptions = subs.map { it.toWire() },
                 watchLater = later.map { it.toWire() },
                 watchState = states.map { it.toWire() },
+                playlists = lists.map { it.toWire() },
+                playlistItems = items.map { it.toWire() },
                 sessionFingerprints = signInKeys.mapNotNull { k -> accounts.secret(k)?.let { k.id to fingerprint(it) } }.toMap(),
             )
             val response = api.sync(request)
@@ -194,10 +204,13 @@ class SyncEngine @Inject constructor(
                     dao.resendSubscriptions()
                     dao.resendWatchLater()
                     dao.resendWatchState()
+                    dao.resendPlaylists()
+                    dao.resendPlaylistItems()
                 }
                 store.update { it.copy(cursor = 0) }
                 continue
             }
+            val keepsPlaylists = response.playlists != null
             db.withTransaction {
                 // What was sent is on the server now; a row edited meanwhile stays unsynced.
                 subs.forEach { dao.sentSubscription(it.source, it.remoteId, it.localVersion) }
@@ -235,11 +248,40 @@ class SyncEngine @Inject constructor(
                         dao.putWatchState(w.toEntity(old))
                     }
                 }
+                if (keepsPlaylists) {
+                    lists.forEach { dao.sentPlaylist(it.source, it.remoteId, it.localVersion) }
+                    items.forEach { dao.sentPlaylistItem(it.source, it.playlistId, it.remoteId, it.localVersion) }
+                }
+                val sentLists = lists.associate { (it.source to it.remoteId) to it.toWire().content() }
+                response.playlists.orEmpty().forEach { w ->
+                    val old = dao.playlist(w.source, w.remoteId)
+                    if (old != null && old.localVersion > old.syncedVersion) {
+                        if (sentLists[w.source to w.remoteId] == w.content()) dao.rebasePlaylist(w.source, w.remoteId, w.rev)
+                    } else {
+                        dao.putPlaylist(w.toEntity(old))
+                    }
+                }
+                val sentItems = items.associate { Triple(it.source, it.playlistId, it.remoteId) to it.toWire().content() }
+                response.playlistItems.orEmpty().forEach { w ->
+                    val old = dao.playlistItem(w.source, w.playlistId, w.remoteId)
+                    if (old != null && old.localVersion > old.syncedVersion) {
+                        if (sentItems[Triple(w.source, w.playlistId, w.remoteId)] == w.content()) {
+                            dao.rebasePlaylistItem(w.source, w.playlistId, w.remoteId, w.rev)
+                        }
+                    } else {
+                        dao.putPlaylistItem(w.toEntity(old))
+                    }
+                }
             }
-            store.update { it.copy(cursor = response.cursor) }
+            // The first answer with playlists, from a server or to an app that just learned them:
+            // the cursor may have passed playlist rows this device ignored, so it starts over.
+            // Everything else comes again too, once, and changes nothing.
+            val learned = keepsPlaylists && !before.playlists
+            store.update { it.copy(cursor = if (learned && before.cursor > 0) 0 else response.cursor, playlists = keepsPlaylists) }
             sessions += applySessions(api, response.sessions)
-            val full = subs.size == MAX_CHANGES || later.size == MAX_CHANGES || states.size == MAX_CHANGES
-            if (!response.more && !full) break
+            val full = listOf(subs, later, states, lists, items).any { it.size == MAX_CHANGES }
+            // Learned: the next round sends this device's playlists.
+            if (!response.more && !full && !learned) break
             if (round == MAX_ROUNDS - 1) _requests.tryEmit(Unit)
         }
         return SyncOutcome(channels.distinct(), sessions.distinct())

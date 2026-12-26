@@ -18,6 +18,7 @@ import com.xblackbytesx.slopstream.data.WatchRepository
 import com.xblackbytesx.slopstream.data.attempt
 import com.xblackbytesx.slopstream.data.db.SubscriptionEntity
 import com.xblackbytesx.slopstream.data.db.VideoRow
+import com.xblackbytesx.slopstream.data.toRow
 import com.xblackbytesx.slopstream.playback.PlaybackRepository
 import com.xblackbytesx.slopstream.ui.components.matchesWords
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -58,7 +59,7 @@ data class SearchState(
     val libraryOnly: Boolean = false,
     /** Followed channels that match. Null until a query is long enough to search. */
     val channels: List<SubscriptionEntity>? = null,
-    /** Cached videos of followed channels and Watch later; shown in "Your channels" only. */
+    /** Cached videos of followed channels, Watch later and playlists; shown in "Your channels" only. */
     val library: List<VideoRow> = emptyList(),
     val globalResults: GlobalResults? = null,
     /** Ids of every followed channel of this service. */
@@ -241,7 +242,10 @@ class SearchViewModel @Inject constructor(
         feed.refreshChannels(channel.source, listOf(channel.remoteId))
     }
 
-    /** Watched and Watch later marks after a menu action; the lists are snapshots, not flows. */
+    /** A video was favorited or saved from its menu. */
+    fun marksChanged() { viewModelScope.launch { refreshMarks() } }
+
+    /** Watched, favorite and Watch later marks after a menu action; the lists are snapshots, not flows. */
     private suspend fun refreshMarks() {
         searchLibrary(debounceMs = 0)
         val shown = _state.value.globalResults ?: return
@@ -249,24 +253,6 @@ class SearchViewModel @Inject constructor(
         // By id: a page may have been added meanwhile.
         updateResults(shown.query) { r -> r.copy(videos = r.videos.map { marked[it.remoteId] ?: it }) }
     }
-
-    private fun VideoItem.toRow() = VideoRow(
-        source = source.id,
-        remoteId = remoteId,
-        channelId = channelId,
-        channelName = channelName,
-        title = title,
-        publishedAt = publishedAt.toEpochMilli(),
-        kind = kind.name,
-        thumbnailUrl = thumbnailUrl,
-        durationSec = durationSec,
-        dateApproximate = dateApproximate,
-        dateUnknown = dateUnknown,
-        positionMs = null,
-        watchDurationMs = null,
-        watched = null,
-        inWatchLater = false,
-    )
 
     companion object {
         const val MIN_QUERY = 2

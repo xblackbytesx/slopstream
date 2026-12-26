@@ -104,7 +104,7 @@ class SearchViewModelTest {
             db.feed().merge("yt", "A", listOf(item("mine", "A", "2026-10-20T10:00:00Z")).map { it.toEntity(clock.now()) }, FeedRepository.KEEP_PER_KIND)
         }
         vm = SearchViewModel(
-            repo, WatchRepository(db.watch(), settings, clock), subscriptions, sources,
+            repo, WatchRepository(db.watch(), db.playlists(), settings, clock), subscriptions, sources,
             PlaybackRepository(sources, settings, clock, downloads), Services(sources, accounts, settings), history,
         )
     }

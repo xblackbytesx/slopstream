@@ -13,6 +13,11 @@ class FakeSyncServer : SyncApi {
     val subscriptions = LinkedHashMap<String, SubscriptionWire>()
     val watchLater = LinkedHashMap<String, WatchLaterWire>()
     val watchState = LinkedHashMap<String, WatchStateWire>()
+    val playlists = LinkedHashMap<String, PlaylistWire>()
+    val playlistItems = LinkedHashMap<String, PlaylistItemWire>()
+
+    /** A server from before playlists: ignores them and leaves them out of its answers. */
+    var beforePlaylists = false
 
     /** Service id to (value, username, status). */
     val sessions = LinkedHashMap<String, Triple<String, String?, String>>()
@@ -60,6 +65,16 @@ class FakeSyncServer : SyncApi {
             val k = key(c.source, c.remoteId)
             if (merge(watchState, k, c.baseRev ?: 0, c.updatedAt, { it.rev!! }, { it.updatedAt }) { c.copy(baseRev = null, rev = it) }) echo += k
         }
+        if (!beforePlaylists) {
+            request.playlists.forEach { c ->
+                val k = key(c.source, c.remoteId)
+                if (merge(playlists, k, c.baseRev ?: 0, c.updatedAt, { it.rev!! }, { it.updatedAt }) { c.copy(baseRev = null, rev = it) }) echo += "l$k"
+            }
+            request.playlistItems.forEach { c ->
+                val k = key("${c.source}:${c.playlistId}", c.remoteId)
+                if (merge(playlistItems, k, c.baseRev ?: 0, c.updatedAt, { it.rev!! }, { it.updatedAt }) { c.copy(baseRev = null, rev = it) }) echo += "i$k"
+            }
+        }
         val since = request.cursor
         return SyncResponse(
             protocol = PROTOCOL,
@@ -69,6 +84,8 @@ class FakeSyncServer : SyncApi {
             subscriptions = subscriptions.filter { it.value.rev!! > since || it.key in echo }.values.toList(),
             watchLater = watchLater.filter { it.value.rev!! > since || it.key in echo }.values.toList(),
             watchState = watchState.filter { it.value.rev!! > since || it.key in echo }.values.toList(),
+            playlists = if (beforePlaylists) null else playlists.filter { it.value.rev!! > since || "l${it.key}" in echo }.values.toList(),
+            playlistItems = if (beforePlaylists) null else playlistItems.filter { it.value.rev!! > since || "i${it.key}" in echo }.values.toList(),
             sessions = sessions.map { (source, s) ->
                 val fp = fingerprint(s.first)
                 SessionInfo(source, s.third, s.second, fp, s.first.takeIf { request.sessionFingerprints[source] != fp }, 0)

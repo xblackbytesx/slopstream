@@ -39,8 +39,8 @@ android {
         // (major * 1000000 + minor * 1000 + patch) and name the next release, so a
         // local `make release` installs over the last GitHub release (Android refuses
         // a lower versionCode). Raise them after each release tag.
-        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 13000
-        versionName = (project.findProperty("appVersionName") as String?) ?: "0.13.0"
+        versionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 14000
+        versionName = (project.findProperty("appVersionName") as String?) ?: "0.14.0"
     }
 
     signingConfigs {

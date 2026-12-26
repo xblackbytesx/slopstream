@@ -13,6 +13,8 @@ object YoutubeIds {
     private val CHANNEL_IN_URL = Regex("/channel/(UC[A-Za-z0-9_-]{22})")
     private val VIDEO_IN_URL = Regex("(?:[?&]v=|youtu\\.be/|/shorts/|/live/|/embed/)([A-Za-z0-9_-]{11})")
 
+    private val PLAYLIST_IN_URL = Regex("[?&]list=([A-Za-z0-9_-]+)")
+
     fun isChannelId(s: String): Boolean = CHANNEL_ID.matches(s)
     fun isVideoId(s: String): Boolean = VIDEO_ID.matches(s)
 
@@ -29,6 +31,10 @@ object YoutubeIds {
         return VIDEO_IN_URL.find(s)?.groupValues?.get(1)
     }
 
+    /** The `list` id of a playlist URL. */
+    fun playlistIdFrom(url: String): String? = PLAYLIST_IN_URL.find(url)?.groupValues?.get(1)
+
+    fun playlistUrl(playlistId: String) = "https://www.youtube.com/playlist?list=$playlistId"
     fun channelUrl(channelId: String) = "https://www.youtube.com/channel/$channelId"
     fun videoUrl(videoId: String) = "https://www.youtube.com/watch?v=$videoId"
     fun shareUrl(videoId: String) = "https://youtu.be/$videoId"

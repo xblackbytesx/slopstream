@@ -95,6 +95,8 @@ import com.xblackbytesx.slopstream.ui.components.VideoMenuActions
 import com.xblackbytesx.slopstream.ui.components.VideoMenuDialog
 import com.xblackbytesx.slopstream.ui.components.VideoTile
 import com.xblackbytesx.slopstream.ui.components.focusLift
+import com.xblackbytesx.slopstream.ui.playlists.PlaylistActions
+import com.xblackbytesx.slopstream.ui.playlists.SaveSheetHost
 import com.xblackbytesx.slopstream.ui.theme.LocalDims
 import com.xblackbytesx.slopstream.ui.theme.LocalIsTv
 import com.xblackbytesx.slopstream.ui.theme.Palette
@@ -130,6 +132,7 @@ fun SearchScreen(nav: SearchNav, vm: SearchViewModel = hiltViewModel()) {
     var pastMenu by remember { mutableStateOf<PastSearch?>(null) }
     val commentsGate: CommentsGate = hiltViewModel()
     val downloads: DownloadActions = hiltViewModel()
+    val playlists: PlaylistActions = hiltViewModel()
     // The tile last played or opened, focused again when the screen comes back (TV).
     var lastActivated by rememberSaveable { mutableStateOf<String?>(null) }
     val isTv = LocalIsTv.current
@@ -210,6 +213,8 @@ fun SearchScreen(nav: SearchNav, vm: SearchViewModel = hiltViewModel()) {
                 play = { actions.play(row, global) },
                 toggleWatchLater = { vm.toggleWatchLater(row) },
                 toggleWatched = { vm.toggleWatched(row) },
+                toggleFavorite = { playlists.toggleFavorite(row, vm::marksChanged) },
+                saveToPlaylist = { playlists.open(row) },
                 // A channel page only knows followed channels' cached videos.
                 openChannel = if (global && row.channelId !in state.followed) null else ({ nav.openChannel(row) }),
                 comments = if (commentsGate.offers(row.source)) ({ nav.comments(row) }) else null,
@@ -230,6 +235,7 @@ fun SearchScreen(nav: SearchNav, vm: SearchViewModel = hiltViewModel()) {
         )
     }
     DownloadSheetHost(downloads)
+    SaveSheetHost(playlists, onClosed = vm::marksChanged)
 }
 
 @Composable
@@ -321,7 +327,7 @@ fun SearchResults(
         if (state.suggestions.isEmpty()) {
             EmptyState(
                 if (state.global) "Search $service" else "Search your channels",
-                if (state.global) "Find any video or channel." else "Finds the channels you follow, their videos and what you saved to Watch later.",
+                if (state.global) "Find any video or channel." else "Finds the channels you follow, their videos and what you saved to Watch later or a playlist.",
             )
         }
         return

@@ -8,11 +8,15 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.xblackbytesx.slopstream.core.ChannelPlaylist
+import com.xblackbytesx.slopstream.core.PlaylistsPage
 import com.xblackbytesx.slopstream.core.SourceKey
 import com.xblackbytesx.slopstream.core.VideoKind
 import com.xblackbytesx.slopstream.data.ArchiveState
 import com.xblackbytesx.slopstream.data.ChannelArchive
 import com.xblackbytesx.slopstream.data.FeedRepository
+import com.xblackbytesx.slopstream.data.Pages
+import com.xblackbytesx.slopstream.data.PagesState
 import com.xblackbytesx.slopstream.data.RefreshState
 import com.xblackbytesx.slopstream.data.ServiceState
 import com.xblackbytesx.slopstream.data.Services
@@ -58,12 +62,15 @@ abstract class VideoListViewModel(
     fun prefetch(row: VideoRow) = playback.prefetch(row.source, row.remoteId)
 
     fun toggleWatchLater(row: VideoRow) {
-        viewModelScope.launch { watch.toggleWatchLater(row) }
+        viewModelScope.launch { watch.toggleWatchLater(row); marksChanged() }
     }
 
     fun toggleWatched(row: VideoRow) {
-        viewModelScope.launch { watch.setWatched(row.source, row.remoteId, watched = row.watched != true) }
+        viewModelScope.launch { watch.setWatched(row.source, row.remoteId, watched = row.watched != true); marksChanged() }
     }
+
+    /** A tile's marks may have changed. The database's lists follow by themselves; others look again. */
+    open fun marksChanged() = Unit
 
     fun refreshNow() {
         viewModelScope.launch { feed.refreshNow() }
@@ -127,7 +134,7 @@ class ChannelViewModel @Inject constructor(
     playback: PlaybackRepository,
     private val subscriptions: SubscriptionRepository,
     services: Services,
-    sources: Sources,
+    private val sources: Sources,
     private val archive: ChannelArchive,
 ) : VideoListViewModel(feed, watch, playback, services) {
     val route: ChannelRoute = savedState.toRoute()
@@ -139,6 +146,7 @@ class ChannelViewModel @Inject constructor(
             ChannelTab.VIDEOS -> true
             ChannelTab.SHORTS -> capabilities.hasShorts
             ChannelTab.LIVE -> capabilities.hasLive
+            ChannelTab.PLAYLISTS -> capabilities.hasPlaylists
         }
     }
 
@@ -164,16 +172,27 @@ class ChannelViewModel @Inject constructor(
         .map { it?.name ?: route.name }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), route.name)
 
-    fun select(t: ChannelTab) { tab.value = t }
+    fun select(t: ChannelTab) {
+        tab.value = t
+        if (t == ChannelTab.PLAYLISTS) playlistPages.start()
+    }
 
-    private fun archiveKey(t: ChannelTab) = ChannelArchive.Key(route.source, route.channelId, t.archiveKind)
+    /** The playlists the channel made (decision 39): asked for when the tab is first opened, never stored. */
+    private val playlistPages = Pages<ChannelPlaylist, PlaylistsPage.Cursor>(viewModelScope, { it.remoteId }) { from ->
+        sources[route.source].channelPlaylists(route.channelId, from).let { it.items to it.next }
+    }
+    val playlists: StateFlow<PagesState<ChannelPlaylist>> = playlistPages.state
+
+    fun morePlaylists() = playlistPages.more()
+
+    private fun archiveKey(t: ChannelTab) = t.archiveKind?.let { ChannelArchive.Key(route.source, route.channelId, it) }
 
     /** "Load older" on this tab; null where the service cannot go further back (decision 23). */
     val archiveState: StateFlow<ArchiveState?> = tab
-        .flatMapLatest { t -> if (archive.offers(route.source, t.archiveKind)) archive.state(archiveKey(t)) else flowOf(null) }
+        .flatMapLatest { t -> archiveKey(t)?.takeIf { archive.offers(it.source, it.kind) }?.let { archive.state(it) } ?: flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun loadOlder() { viewModelScope.launch { archive.loadOlder(archiveKey(tab.value)) } }
+    fun loadOlder() { archiveKey(tab.value)?.let { viewModelScope.launch { archive.loadOlder(it) } } }
 
     fun setFavorite(on: Boolean) { viewModelScope.launch { subscriptions.setFavorite(route.source, route.channelId, on) } }
 
@@ -189,10 +208,13 @@ enum class ChannelTab(val label: String, val kinds: List<VideoKind>) {
     VIDEOS("Videos", listOf(VideoKind.VIDEO)),
     SHORTS("Shorts", listOf(VideoKind.SHORT)),
     LIVE("Live", listOf(VideoKind.LIVE, VideoKind.UPCOMING)),
+
+    /** The channel's own playlists, not videos. */
+    PLAYLISTS("Playlists", emptyList()),
     ;
 
     /** What "Load older" pages through on this tab. */
-    val archiveKind: VideoKind get() = kinds.first()
+    val archiveKind: VideoKind? get() = kinds.firstOrNull()
 }
 
 /** The phone's video layout (decision 36), shared by every list screen and Settings. */

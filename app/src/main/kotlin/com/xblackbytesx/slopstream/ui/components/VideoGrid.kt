@@ -62,14 +62,17 @@ fun VideoGrid(
     footer: (@Composable () -> Unit)? = null,
     /** Phones' choice for landscape tiles (decision 36); Shorts and TVs ignore it. */
     layout: VideoLayout = VideoLayout.LARGE,
+    /** Without a [restoreFocusKey], focus goes to the first tile (TV). */
+    focusFirst: Boolean = false,
 ) {
     val dims = LocalDims.current
     val restore = remember { FocusRequester() }
     // Once per entry into composition: after that, focus is the user's.
-    var pending by remember { mutableStateOf(restoreFocusKey != null) }
+    var pending by remember { mutableStateOf(restoreFocusKey != null || focusFirst) }
+    val target = restoreFocusKey ?: if (focusFirst && items.itemCount > 0) items.peek(0)?.tileKey() else null
 
-    LaunchedEffect(restoreFocusKey, items.itemCount) {
-        val key = restoreFocusKey ?: return@LaunchedEffect
+    LaunchedEffect(target, items.itemCount) {
+        val key = target ?: return@LaunchedEffect
         if (!pending) return@LaunchedEffect
         // Waits for the rows to arrive; the effect reruns as the count changes.
         val index = (0 until items.itemCount).firstOrNull { items.peek(it)?.tileKey() == key } ?: return@LaunchedEffect
@@ -101,7 +104,7 @@ fun VideoGrid(
                     row = row,
                     onClick = { actions.play(row) },
                     onMenu = { actions.menu(row) },
-                    modifier = if (row.tileKey() == restoreFocusKey) Modifier.focusRequester(restore) else Modifier,
+                    modifier = if (row.tileKey() == target) Modifier.focusRequester(restore) else Modifier,
                     portrait = portrait,
                     showChannel = showChannel,
                     onFocusSettled = { actions.prefetch(row) },

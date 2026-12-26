@@ -1,5 +1,7 @@
 package com.xblackbytesx.slopstream.data.sync
 
+import com.xblackbytesx.slopstream.data.db.PlaylistEntity
+import com.xblackbytesx.slopstream.data.db.PlaylistItemEntity
 import com.xblackbytesx.slopstream.data.db.SubscriptionEntity
 import com.xblackbytesx.slopstream.data.db.WatchLaterEntity
 import com.xblackbytesx.slopstream.data.db.WatchStateEntity
@@ -38,6 +40,8 @@ data class SyncRequest(
     val subscriptions: List<SubscriptionWire> = emptyList(),
     val watchLater: List<WatchLaterWire> = emptyList(),
     val watchState: List<WatchStateWire> = emptyList(),
+    val playlists: List<PlaylistWire> = emptyList(),
+    val playlistItems: List<PlaylistItemWire> = emptyList(),
     val sessionFingerprints: Map<String, String> = emptyMap(),
 )
 
@@ -52,6 +56,9 @@ data class SyncResponse(
     val subscriptions: List<SubscriptionWire> = emptyList(),
     val watchLater: List<WatchLaterWire> = emptyList(),
     val watchState: List<WatchStateWire> = emptyList(),
+    /** Null: a server from before playlists (decision 39). One that has them always says so, if empty. */
+    val playlists: List<PlaylistWire>? = null,
+    val playlistItems: List<PlaylistItemWire>? = null,
     /** Always the full list: a service missing here has no session on the server. */
     val sessions: List<SessionInfo> = emptyList(),
 )
@@ -105,6 +112,39 @@ data class WatchStateWire(
     val channelName: String? = null,
     val thumbnailUrl: String? = null,
     val kind: String? = null,
+    val updatedAt: Long,
+    val deletedAt: Long? = null,
+    val deviceId: String,
+)
+
+@Serializable
+data class PlaylistWire(
+    val baseRev: Long? = null,
+    val rev: Long? = null,
+    val source: String,
+    val remoteId: String,
+    val title: String,
+    val addedAt: Long,
+    val updatedAt: Long,
+    val deletedAt: Long? = null,
+    val deviceId: String,
+)
+
+@Serializable
+data class PlaylistItemWire(
+    val baseRev: Long? = null,
+    val rev: Long? = null,
+    val source: String,
+    val playlistId: String,
+    val remoteId: String,
+    val title: String,
+    val channelId: String,
+    val channelName: String,
+    val thumbnailUrl: String? = null,
+    val durationSec: Long? = null,
+    val publishedAt: Long,
+    val kind: String,
+    val addedAt: Long,
     val updatedAt: Long,
     val deletedAt: Long? = null,
     val deviceId: String,
@@ -231,10 +271,25 @@ fun WatchStateEntity.toWire() = WatchStateWire(
     updatedAt = updatedAt, deletedAt = deletedAt, deviceId = deviceId,
 )
 
+fun PlaylistEntity.toWire() = PlaylistWire(
+    baseRev = rev ?: 0,
+    source = source, remoteId = remoteId, title = title,
+    addedAt = addedAt, updatedAt = updatedAt, deletedAt = deletedAt, deviceId = deviceId,
+)
+
+fun PlaylistItemEntity.toWire() = PlaylistItemWire(
+    baseRev = rev ?: 0,
+    source = source, playlistId = playlistId, remoteId = remoteId, title = title, channelId = channelId, channelName = channelName,
+    thumbnailUrl = thumbnailUrl, durationSec = durationSec, publishedAt = publishedAt, kind = kind,
+    addedAt = addedAt, updatedAt = updatedAt, deletedAt = deletedAt, deviceId = deviceId,
+)
+
 /** The row apart from who wrote it when, and its revs: what a merge compares. */
 fun SubscriptionWire.content() = copy(baseRev = null, rev = null, updatedAt = 0, deviceId = "")
 fun WatchLaterWire.content() = copy(baseRev = null, rev = null, updatedAt = 0, deviceId = "")
 fun WatchStateWire.content() = copy(baseRev = null, rev = null, updatedAt = 0, deviceId = "")
+fun PlaylistWire.content() = copy(baseRev = null, rev = null, updatedAt = 0, deviceId = "")
+fun PlaylistItemWire.content() = copy(baseRev = null, rev = null, updatedAt = 0, deviceId = "")
 
 /** The server's row, keeping this device's cache columns and marking it synced. */
 fun SubscriptionWire.toEntity(old: SubscriptionEntity?) = SubscriptionEntity(
@@ -256,5 +311,18 @@ fun WatchStateWire.toEntity(old: WatchStateEntity?) = WatchStateEntity(
     updatedAt = updatedAt, deviceId = deviceId,
     title = title, channelId = channelId, channelName = channelName, thumbnailUrl = thumbnailUrl, kind = kind,
     deletedAt = deletedAt,
+    rev = rev, localVersion = old?.localVersion ?: 0, syncedVersion = old?.localVersion ?: 0,
+)
+
+fun PlaylistWire.toEntity(old: PlaylistEntity?) = PlaylistEntity(
+    source = source, remoteId = remoteId, title = title,
+    addedAt = addedAt, updatedAt = updatedAt, deletedAt = deletedAt, deviceId = deviceId,
+    rev = rev, localVersion = old?.localVersion ?: 0, syncedVersion = old?.localVersion ?: 0,
+)
+
+fun PlaylistItemWire.toEntity(old: PlaylistItemEntity?) = PlaylistItemEntity(
+    source = source, playlistId = playlistId, remoteId = remoteId, title = title, channelId = channelId, channelName = channelName,
+    thumbnailUrl = thumbnailUrl, durationSec = durationSec, publishedAt = publishedAt, kind = kind,
+    addedAt = addedAt, updatedAt = updatedAt, deletedAt = deletedAt, deviceId = deviceId,
     rev = rev, localVersion = old?.localVersion ?: 0, syncedVersion = old?.localVersion ?: 0,
 )

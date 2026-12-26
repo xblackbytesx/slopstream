@@ -4,7 +4,9 @@ import com.xblackbytesx.slopstream.core.ArchivePage
 import com.xblackbytesx.slopstream.core.Channel
 import com.xblackbytesx.slopstream.core.ChannelFeed
 import com.xblackbytesx.slopstream.core.Comment
+import com.xblackbytesx.slopstream.core.ChannelPlaylist
 import com.xblackbytesx.slopstream.core.CommentsPage
+import com.xblackbytesx.slopstream.core.PlaylistsPage
 import com.xblackbytesx.slopstream.core.ContentSource
 import com.xblackbytesx.slopstream.core.DownloadOffer
 import com.xblackbytesx.slopstream.core.DownloadStream
@@ -42,6 +44,8 @@ import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 import org.schabi.newpipe.extractor.linkhandler.ListLinkHandler
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.PoTokenProvider
 import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
@@ -82,7 +86,7 @@ class YoutubeSource(
         needsLogin = false, hasShorts = true, hasLive = true, canSearchChannels = true, canSearchVideos = true,
         importsSubscriptions = true, hasComments = true, enrichesDurations = true,
         archiveKinds = setOf(VideoKind.VIDEO, VideoKind.SHORT, VideoKind.LIVE),
-        canDownload = true,
+        canDownload = true, hasPlaylists = true,
     )
 
     override suspend fun searchChannels(query: String): List<Channel> = io {
@@ -267,6 +271,54 @@ class YoutubeSource(
         )
 
     private class TabCursor(val tab: ListLinkHandler, val page: Page, val channelName: String)
+
+    /** The channel's Playlists tab; empty when it has none. */
+    override suspend fun channelPlaylists(channelId: String, from: PlaylistsPage.Cursor?): PlaylistsPage = io {
+        val at = from?.handle as? TabCursor
+        if (at == null) {
+            val info = ChannelInfo.getInfo(service, YoutubeIds.channelUrl(channelId))
+            val tab = info.tabs.firstOrNull { it.contentFilters.firstOrNull() == ChannelTabs.PLAYLISTS } ?: return@io PlaylistsPage(emptyList(), null)
+            val first = ChannelTabInfo.getInfo(service, tab)
+            playlistsPage(first.relatedItems, first.nextPage, tab, info.name)
+        } else {
+            val more = ChannelTabInfo.getMoreItems(service, at.tab, at.page)
+            playlistsPage(more.items, more.nextPage, at.tab, at.channelName)
+        }
+    }
+
+    private fun playlistsPage(found: List<*>, next: Page?, tab: ListLinkHandler, channelName: String) = PlaylistsPage(
+        found.filterIsInstance<PlaylistInfoItem>().mapNotNull { item ->
+            ChannelPlaylist(
+                source = key,
+                remoteId = YoutubeIds.playlistIdFrom(item.url) ?: return@mapNotNull null,
+                title = item.name,
+                thumbnailUrl = item.thumbnails.maxByOrNull { it.height }?.url,
+                videoCount = item.streamCount.takeIf { it >= 0 },
+            )
+        },
+        next?.takeIf { Page.isValid(it) }?.let { PlaylistsPage.Cursor(TabCursor(tab, it, channelName)) },
+    )
+
+    /** About 100 videos a page. They can be of other channels; private and deleted ones are left out. */
+    override suspend fun playlistVideos(playlistId: String, from: ArchivePage.Cursor?): ArchivePage = io {
+        val url = YoutubeIds.playlistUrl(playlistId)
+        val at = from?.handle as? Page
+        if (at == null) {
+            val first = PlaylistInfo.getInfo(service, url)
+            playlistPage(first.relatedItems, first.nextPage)
+        } else {
+            val more = PlaylistInfo.getMoreItems(service, url, at)
+            playlistPage(more.items, more.nextPage)
+        }
+    }
+
+    private fun playlistPage(found: List<StreamInfoItem>, next: Page?) = ArchivePage(
+        found.mapNotNull { item ->
+            val channelId = item.uploaderUrl?.let(YoutubeIds::channelIdFrom) ?: return@mapNotNull null
+            item.toVideoItem(channelId, item.uploaderName.orEmpty(), VideoKind.VIDEO)
+        },
+        next?.takeIf { Page.isValid(it) }?.let(ArchivePage::Cursor),
+    )
 
     private fun fetchFromTabs(channelId: String): ChannelFeed? {
         val info = ChannelInfo.getInfo(service, YoutubeIds.channelUrl(channelId))

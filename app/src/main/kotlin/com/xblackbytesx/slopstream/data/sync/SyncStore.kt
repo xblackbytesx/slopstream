@@ -30,6 +30,8 @@ data class SyncConfig(
     val personName: String = "",
     val personEmail: String = "",
     val cursor: Long = 0,
+    /** The server keeps playlists and [cursor] counts them (decision 39). */
+    val playlists: Boolean = false,
     val lastSyncAt: Long? = null,
     val lastError: String? = null,
     /** Until the first sync after connecting: local sessions the server lacks go up. */
@@ -71,6 +73,7 @@ class DataStoreSyncStore @Inject constructor(
         val name = stringPreferencesKey("person_name")
         val email = stringPreferencesKey("person_email")
         val cursor = longPreferencesKey("cursor")
+        val playlists = booleanPreferencesKey("playlists")
         val lastSyncAt = longPreferencesKey("last_sync_at")
         val lastError = stringPreferencesKey("last_error")
         val adopt = booleanPreferencesKey("adopt_local_sessions")
@@ -86,6 +89,7 @@ class DataStoreSyncStore @Inject constructor(
         personName = this[Keys.name].orEmpty(),
         personEmail = this[Keys.email].orEmpty(),
         cursor = this[Keys.cursor] ?: 0,
+        playlists = this[Keys.playlists] ?: false,
         lastSyncAt = this[Keys.lastSyncAt],
         lastError = this[Keys.lastError],
         adoptLocalSessions = this[Keys.adopt] ?: false,
@@ -111,6 +115,7 @@ class DataStoreSyncStore @Inject constructor(
             put(Keys.name, new.personName)
             put(Keys.email, new.personEmail)
             put(Keys.cursor, new.cursor)
+            put(Keys.playlists, new.playlists)
             put(Keys.lastSyncAt, new.lastSyncAt)
             put(Keys.lastError, new.lastError)
             put(Keys.adopt, new.adoptLocalSessions)

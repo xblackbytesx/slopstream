@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -55,6 +56,8 @@ import com.xblackbytesx.slopstream.data.db.VideoRow
 import com.xblackbytesx.slopstream.ui.components.ChannelAvatar
 import com.xblackbytesx.slopstream.ui.components.ScreenHeader
 import com.xblackbytesx.slopstream.ui.components.SecondaryButton
+import com.xblackbytesx.slopstream.ui.feed.ChannelTab
+import com.xblackbytesx.slopstream.ui.feed.ChannelTabs
 import com.xblackbytesx.slopstream.ui.components.ToggleChip
 import com.xblackbytesx.slopstream.ui.components.VideoActions
 import com.xblackbytesx.slopstream.ui.components.VideoGrid
@@ -210,7 +213,7 @@ class ShowcaseTest {
 
     @Composable
     private fun Subscriptions() {
-        AppChrome(current = 6, onSelect = {}) { modifier ->
+        AppChrome(current = 7, onSelect = {}) { modifier ->
             Column(modifier) {
                 ScreenHeader("Subscriptions", status = "${channels.size} channels · ${channels.count { it.sub.favorite }} favorites · Updated 14 min ago")
                 SubscriptionList(channels.map { it.sub }, "", {}, {}, { _, _ -> }, onUnsubscribe = {})
@@ -247,14 +250,10 @@ class ShowcaseTest {
                         Spacer(Modifier.width(16.dp))
                         Text(c.sub.name, style = MaterialTheme.typography.headlineSmall)
                     }
-                    FlowRow(
-                        Modifier.padding(horizontal = 48.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ToggleChip(true, {}, "Videos")
-                        ToggleChip(false, {}, "Shorts")
-                        ToggleChip(false, {}, "Live")
-                        SecondaryButton("Favorite", {}, icon = Icons.Filled.Star)
+                    Spacer(Modifier.height(12.dp))
+                    ChannelTabs(ChannelTab.entries, ChannelTab.VIDEOS, {}) {
+                        SecondaryButton("Favorite channel", {}, icon = Icons.Filled.Star)
+                        SecondaryButton("Unsubscribe", {})
                     }
                     VideoGrid(items, noop, showChannel = false)
                 }

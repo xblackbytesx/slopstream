@@ -118,6 +118,26 @@ class YoutubeSmokeTest {
         }
     }
 
+    /** Decision 39: a channel's Playlists tab and a playlist's videos, both past their first page. */
+    @Test
+    fun channelPlaylistsAndTheirVideos() = runTest(timeout = 3.minutes) {
+        val first = source.channelPlaylists(channel)
+        first.items.take(5).forEach { println("  ${it.remoteId} '${it.title}' ${it.videoCount} ${it.thumbnailUrl}") }
+        assertTrue(first.items.size >= 10 && first.items.all { it.title.isNotBlank() })
+        val second = source.channelPlaylists(channel, first.next ?: error("no second page of playlists"))
+        println("  playlists: ${first.items.size} then ${second.items.size}")
+        assertTrue(second.items.isNotEmpty() && second.items.none { it in first.items })
+
+        val long = (first.items + second.items).maxBy { it.videoCount ?: 0 }
+        val videos = source.playlistVideos(long.remoteId)
+        videos.items.take(3).forEach { println("  $it") }
+        println("  '${long.title}' (${long.videoCount}): ${videos.items.size} videos on the first page, ${videos.items.count { it.dateUnknown }} without a date")
+        assertTrue(videos.items.size > 20 && videos.items.all { it.channelId.startsWith("UC") && it.title.isNotBlank() })
+        val more = source.playlistVideos(long.remoteId, videos.next ?: error("no second page of videos"))
+        println("  then ${more.items.size}")
+        assertTrue(more.items.isNotEmpty() && more.items.first().remoteId != videos.items.first().remoteId)
+    }
+
     @Test
     fun videoSearchReturnsChannelIds() = runTest(timeout = 2.minutes) {
         val page = source.searchVideos("linus tech tips water cooling")

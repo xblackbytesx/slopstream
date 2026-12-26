@@ -6,8 +6,11 @@ import androidx.room.RoomDatabase
 
 /** Schema history lives in app/schemas/; every bump is an AutoMigration checked against it. */
 @Database(
-    entities = [SubscriptionEntity::class, FeedItemEntity::class, WatchStateEntity::class, WatchLaterEntity::class, DownloadEntity::class],
-    version = 8,
+    entities = [
+        SubscriptionEntity::class, FeedItemEntity::class, WatchStateEntity::class, WatchLaterEntity::class, DownloadEntity::class,
+        PlaylistEntity::class, PlaylistItemEntity::class,
+    ],
+    version = 9,
     exportSchema = true,
     autoMigrations = [
         // 2: subscription.favorite
@@ -24,6 +27,8 @@ import androidx.room.RoomDatabase
         AutoMigration(from = 6, to = 7),
         // 8: download.audioStreamId and audioFile nullable (Floatplane's one-file downloads)
         AutoMigration(from = 7, to = 8),
+        // 9: playlist and playlist_item (the user's own playlists, decision 39)
+        AutoMigration(from = 8, to = 9),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -31,5 +36,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun feed(): FeedDao
     abstract fun watch(): WatchDao
     abstract fun sync(): SyncDao
+    abstract fun playlists(): PlaylistDao
     abstract fun downloads(): DownloadDao
 }

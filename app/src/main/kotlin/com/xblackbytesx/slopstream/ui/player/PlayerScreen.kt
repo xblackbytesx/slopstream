@@ -4,7 +4,8 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
+import androidx.compose.material.icons.filled.WatchLater
+import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import android.content.res.Configuration
 import android.view.ViewGroup
@@ -122,6 +123,8 @@ import com.xblackbytesx.slopstream.ui.components.relativeTime
 import com.xblackbytesx.slopstream.ui.downloads.DownloadActions
 import com.xblackbytesx.slopstream.ui.downloads.DownloadMenu
 import com.xblackbytesx.slopstream.ui.downloads.DownloadSheetHost
+import com.xblackbytesx.slopstream.ui.playlists.PlaylistActions
+import com.xblackbytesx.slopstream.ui.playlists.SaveSheetHost
 import com.xblackbytesx.slopstream.ui.remote.PlayOnRequest
 import com.xblackbytesx.slopstream.ui.theme.LocalIsTv
 import com.xblackbytesx.slopstream.ui.theme.Palette
@@ -138,6 +141,7 @@ fun PlayerScreen(
     onChannel: ((String, String, String) -> Unit)? = null,
     vm: PlayerViewModel = hiltViewModel(),
     downloads: DownloadActions = hiltViewModel(),
+    playlists: PlaylistActions = hiltViewModel(),
 ) {
     val state by vm.engine.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -167,9 +171,9 @@ fun PlayerScreen(
             send(PlayOnRequest(item, startMs = if (live) 0 else player.currentPosition, fromPlayer = true))
         }
     }
-    // Both need the video's row in the library; neither for a video sent to this TV.
+    // They need to know the video (its row); none of them for one sent to this TV.
     val own = row?.takeIf { vm.route.remote == null }
-    val channel = own?.takeIf { it.channelId.isNotBlank() }?.let { r -> onChannel?.let { go -> { go(r.source, r.channelId, r.channelName) } } }
+    val channel = own?.takeIf { it.channelId.isNotBlank() && vm.channelKnown }?.let { r -> onChannel?.let { go -> { go(r.source, r.channelId, r.channelName) } } }
     val watchLater = own?.let { WatchLaterToggle(saved = it.inWatchLater, toggle = vm::toggleWatchLater) }
     PlayerChrome(
         engine = vm.engine,
@@ -185,8 +189,10 @@ fun PlayerScreen(
         onPlayOn = playOn,
         onChannel = channel,
         watchLater = watchLater,
+        onSaveToPlaylist = own?.let { r -> { playlists.open(r) } },
     )
     DownloadSheetHost(downloads)
+    SaveSheetHost(playlists)
 }
 
 /** Watch later from the player: [saved] says which way [toggle] goes. */
@@ -227,6 +233,8 @@ fun PlayerChrome(
     onChannel: (() -> Unit)? = null,
     /** Non-null: add to or remove from Watch later. */
     watchLater: WatchLaterToggle? = null,
+    /** Non-null: "Save to playlist", with Favorite videos in it (decision 39). */
+    onSaveToPlaylist: (() -> Unit)? = null,
 ) {
     val isTv = LocalIsTv.current
     // The side panel and its tab; null while it is shut.
@@ -260,9 +268,10 @@ fun PlayerChrome(
         if (comments != null) add(PlayerAction(Icons.AutoMirrored.Filled.Comment, "Comments") { panel = PanelTab.COMMENTS })
         onChannel?.let { add(PlayerAction(Icons.Filled.AccountCircle, "Channel", it)) }
         watchLater?.let {
-            if (it.saved) add(PlayerAction(Icons.AutoMirrored.Filled.PlaylistAddCheck, "In Watch later", it.toggle))
-            else add(PlayerAction(Icons.AutoMirrored.Filled.PlaylistAdd, "Watch later", it.toggle))
+            if (it.saved) add(PlayerAction(Icons.Filled.WatchLater, "In Watch later", it.toggle))
+            else add(PlayerAction(Icons.Outlined.WatchLater, "Watch later", it.toggle))
         }
+        onSaveToPlaylist?.let { add(PlayerAction(Icons.AutoMirrored.Filled.PlaylistAdd, "Save to playlist", it)) }
         download?.let { add(PlayerAction(it.icon, it.label, it.onClick)) }
         share?.let { add(PlayerAction(Icons.Filled.Share, "Share", it)) }
         onPlayOn?.let { add(PlayerAction(Icons.Filled.Cast, "Play on…", it)) }

@@ -4,6 +4,9 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import com.xblackbytesx.slopstream.core.SourceKey
+import com.xblackbytesx.slopstream.data.db.FAVORITES
+import com.xblackbytesx.slopstream.data.db.PlaylistDao
+import com.xblackbytesx.slopstream.data.db.VideoMeta
 import com.xblackbytesx.slopstream.data.db.VideoRow
 import com.xblackbytesx.slopstream.data.db.WatchDao
 import com.xblackbytesx.slopstream.data.db.WatchLaterEntity
@@ -15,9 +18,46 @@ import javax.inject.Singleton
 @Singleton
 class WatchRepository @Inject constructor(
     private val dao: WatchDao,
+    private val playlists: PlaylistDao,
     private val settings: Settings,
     private val clock: Clock,
 ) {
+    /**
+     * Videos shown from outside the library (search, a channel's playlist), so that one played
+     * from there can be saved and named in history. In memory, the last [MAX_OUTSIDE].
+     */
+    private val outside = object : LinkedHashMap<String, VideoRow>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, VideoRow>) = size > MAX_OUTSIDE
+    }
+
+    private fun outside(source: String, remoteId: String): VideoRow? = synchronized(outside) { outside["$source:$remoteId"] }
+
+    /**
+     * A video that is not in the feed cache, as far as this device knows it: shown from outside
+     * the library a moment ago, in Watch later, or in a playlist. Null for any other.
+     */
+    suspend fun rowOutsideFeed(source: String, remoteId: String): VideoRow? {
+        val row = outside(source, remoteId)
+            ?: dao.watchLater(source, remoteId)?.takeIf { it.deletedAt == null }?.let {
+                savedRow(source, remoteId, it.channelId, it.channelName, it.title, it.publishedAt, it.kind, it.thumbnailUrl, it.durationSec)
+            }
+            ?: playlists.anyItem(source, remoteId)?.let {
+                savedRow(source, remoteId, it.channelId, it.channelName, it.title, it.publishedAt, it.kind, it.thumbnailUrl, it.durationSec)
+            }
+            ?: return null
+        return annotate(listOf(row)).single()
+    }
+
+    private fun savedRow(
+        source: String, remoteId: String, channelId: String, channelName: String, title: String,
+        publishedAt: Long, kind: String, thumbnailUrl: String?, durationSec: Long?,
+    ) = VideoRow(
+        source = source, remoteId = remoteId, channelId = channelId, channelName = channelName, title = title,
+        publishedAt = publishedAt, kind = kind, thumbnailUrl = thumbnailUrl, durationSec = durationSec,
+        dateApproximate = false, dateUnknown = publishedAt <= 0,
+        positionMs = null, watchDurationMs = null, watched = null, inWatchLater = false,
+    )
+
     fun watchLater(source: SourceKey): Flow<PagingData<VideoRow>> =
         Pager(PagingConfig(pageSize = 48, enablePlaceholders = false)) { dao.pageWatchLater(source.id) }.flow
 
@@ -76,6 +116,7 @@ class WatchRepository @Inject constructor(
     /** History shows the title and channel: from the feed cache or Watch later, else as before. */
     private suspend fun withMeta(row: WatchStateEntity, old: WatchStateEntity?): WatchStateEntity {
         val m = dao.meta(row.source, row.remoteId)
+            ?: outside(row.source, row.remoteId)?.let { VideoMeta(it.title, it.channelId, it.channelName, it.thumbnailUrl, it.kind) }
         return row.copy(
             title = m?.title ?: old?.title,
             channelId = m?.channelId ?: old?.channelId,
@@ -85,7 +126,7 @@ class WatchRepository @Inject constructor(
         )
     }
 
-    /** Rows from outside the library (YouTube search) with this device's watch state added. */
+    /** Rows from outside the library (YouTube search, a channel's playlist) with this device's watch state added. */
     suspend fun annotate(rows: List<VideoRow>): List<VideoRow> = rows.map { r ->
         val s = state(r.source, r.remoteId)
         val later = dao.watchLater(r.source, r.remoteId)
@@ -94,8 +135,9 @@ class WatchRepository @Inject constructor(
             watchDurationMs = s?.durationMs,
             watched = s?.watched,
             inWatchLater = later != null && later.deletedAt == null,
+            favorite = playlists.item(r.source, FAVORITES, r.remoteId).let { it != null && it.deletedAt == null },
         )
-    }
+    }.also { all -> synchronized(outside) { all.forEach { outside["${it.source}:${it.remoteId}"] = it } } }
 
     /** Adds the row to Watch later, or removes it (tombstone) when it is already there. */
     suspend fun toggleWatchLater(row: VideoRow): Boolean {
@@ -124,6 +166,7 @@ class WatchRepository @Inject constructor(
 
     companion object {
         const val MIN_RESUME_MS = 10_000L
+        private const val MAX_OUTSIDE = 500
 
         /** Watched at 90 %, or with under 30 s left of a video over 5 minutes (end screens). */
         fun isWatched(positionMs: Long, durationMs: Long): Boolean =

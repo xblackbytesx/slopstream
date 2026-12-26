@@ -101,6 +101,8 @@ data class SourceCapabilities(
     val archiveKinds: Set<VideoKind> = emptySet(),
     /** A video can be saved on the device for offline viewing ([ContentSource.downloadOffer]). */
     val canDownload: Boolean = false,
+    /** Channels have playlists of their own to browse ([ContentSource.channelPlaylists]). */
+    val hasPlaylists: Boolean = false,
 )
 
 /**
@@ -146,10 +148,32 @@ data class SearchPage(
     class Cursor(val handle: Any)
 }
 
-/** One page of a channel's uploads of one kind, newest first ([ContentSource.channelPage]). */
+/** A playlist a channel made on the service. The user's own are in the app's database. */
+data class ChannelPlaylist(
+    val source: SourceKey,
+    val remoteId: String,
+    val title: String,
+    val thumbnailUrl: String?,
+    /** Null when the service does not say. */
+    val videoCount: Long?,
+)
+
+/** One page of a channel's playlists ([ContentSource.channelPlaylists]). */
+data class PlaylistsPage(
+    val items: List<ChannelPlaylist>,
+    val next: Cursor?,
+) {
+    /** Opaque: only the source that made it reads it. */
+    class Cursor(val handle: Any)
+}
+
+/**
+ * One page of a channel's uploads of one kind, newest first ([ContentSource.channelPage]), or
+ * of a playlist's videos in its own order ([ContentSource.playlistVideos]).
+ */
 data class ArchivePage(
     val items: List<VideoItem>,
-    /** Where the next, older page starts; null at the channel's first upload. */
+    /** Where the next page starts; null after the last. */
     val next: Cursor?,
 ) {
     /** Opaque: only the source that made it reads it. */

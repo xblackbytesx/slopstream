@@ -67,6 +67,17 @@ interface ContentSource {
      */
     suspend fun channelPage(channelId: String, kind: VideoKind, from: ArchivePage.Cursor? = null): ArchivePage =
         throw SourceUnavailableException("This service has no older videos here")
+
+    /**
+     * The playlists a channel made, a page at a time in the service's own order
+     * ([SourceCapabilities.hasPlaylists]). Only run when the user opens a channel's Playlists tab.
+     */
+    suspend fun channelPlaylists(channelId: String, from: PlaylistsPage.Cursor? = null): PlaylistsPage =
+        throw SourceUnavailableException("This service has no playlists here")
+
+    /** The videos of one of [channelPlaylists], a page at a time in the playlist's own order. */
+    suspend fun playlistVideos(playlistId: String, from: ArchivePage.Cursor? = null): ArchivePage =
+        throw SourceUnavailableException("This service has no playlists here")
 }
 
 open class SourceException(message: String, cause: Throwable? = null) : Exception(message, cause)

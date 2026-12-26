@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.WatchLater
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -168,7 +169,7 @@ fun VideoListItem(
 
 /**
  * The thumbnail with what is known about the video drawn on it: length or LIVE, how far you
- * got, watched, downloaded, in Watch later. [inset] is the marks' distance from the edges.
+ * got, watched, downloaded, favorite, in Watch later. [inset] is the marks' distance from the edges.
  */
 @Composable
 private fun TileThumbnail(row: VideoRow, modifier: Modifier, shape: Shape, inset: Dp, small: Boolean = false) {
@@ -192,6 +193,7 @@ private fun TileThumbnail(row: VideoRow, modifier: Modifier, shape: Shape, inset
                 DownloadState.QUEUED, DownloadState.RUNNING -> CornerIcon(Icons.Filled.Download, "Downloading", Color.White)
                 else -> Unit
             }
+            if (row.favorite) CornerIcon(Icons.Filled.Favorite, "In Favorite videos", Color.White)
             if (row.inWatchLater) CornerIcon(Icons.Filled.WatchLater, "In Watch later", Color.White)
         }
     }

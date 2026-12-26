@@ -18,7 +18,11 @@ import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.WatchLater
+import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.material.icons.filled.RemoveDone
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
@@ -54,6 +58,12 @@ data class VideoMenuActions(
     val download: DownloadMenu? = null,
     /** Null without a sync server, and for Shorts (decision 28). */
     val playOn: (() -> Unit)? = null,
+    /** In or out of Favorite videos (decision 39). */
+    val toggleFavorite: (() -> Unit)? = null,
+    /** Opens "Save to playlist". */
+    val saveToPlaylist: (() -> Unit)? = null,
+    /** On the page of one of the user's playlists: takes the video out of it. */
+    val removeFromPlaylist: (() -> Unit)? = null,
 )
 
 /** Long-press (or the remote's menu key) on a tile. */
@@ -79,10 +89,20 @@ fun VideoMenuDialog(row: VideoRow, actions: VideoMenuActions, onDismiss: () -> U
             actions.playOn?.let { send ->
                 MenuItem(Icons.Filled.Cast, "Play on…") { onDismiss(); send() }
             }
+            actions.removeFromPlaylist?.let { remove ->
+                MenuItem(Icons.Filled.PlaylistRemove, "Remove from this playlist") { onDismiss(); remove() }
+            }
             if (row.inWatchLater) {
-                MenuItem(Icons.Filled.PlaylistRemove, "Remove from Watch later") { onDismiss(); actions.toggleWatchLater() }
+                MenuItem(Icons.Filled.WatchLater, "Remove from Watch later") { onDismiss(); actions.toggleWatchLater() }
             } else {
-                MenuItem(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to Watch later") { onDismiss(); actions.toggleWatchLater() }
+                MenuItem(Icons.Outlined.WatchLater, "Add to Watch later") { onDismiss(); actions.toggleWatchLater() }
+            }
+            actions.toggleFavorite?.let { toggle ->
+                if (row.favorite) MenuItem(Icons.Filled.Favorite, "Remove from favorite videos") { onDismiss(); toggle() }
+                else MenuItem(Icons.Filled.FavoriteBorder, "Add to favorite videos") { onDismiss(); toggle() }
+            }
+            actions.saveToPlaylist?.let { save ->
+                MenuItem(Icons.AutoMirrored.Filled.PlaylistAdd, "Save to playlist…") { onDismiss(); save() }
             }
             if (row.watched == true) {
                 MenuItem(Icons.Filled.RemoveDone, "Mark as unwatched") { onDismiss(); actions.toggleWatched() }

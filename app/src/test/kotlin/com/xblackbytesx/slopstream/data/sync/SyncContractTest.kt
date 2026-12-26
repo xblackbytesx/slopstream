@@ -56,7 +56,9 @@ class SyncContractTest {
     fun theServersAnswerParses() {
         val text = golden("sync_response")
         val r = SyncJson.decodeFromString(SyncResponse.serializer(), text)
-        assertEquals(45L, r.cursor)
+        assertEquals(47L, r.cursor)
+        assertEquals("Bike repair" to 46L, r.playlists!!.single().let { it.title to it.rev })
+        assertEquals("favorites" to 47L, r.playlistItems!!.single().let { it.playlistId to it.rev })
         assertFalse(r.more || r.reset)
         assertEquals(43L, r.subscriptions.single().rev)
         assertEquals(1_761_220_000_000L, r.watchLater.single().deletedAt)

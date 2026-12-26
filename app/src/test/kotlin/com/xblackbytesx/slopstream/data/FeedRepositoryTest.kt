@@ -257,7 +257,7 @@ class FeedRepositoryTest {
         assertEquals(emptyList<String>(), repo.searchLibrary(SourceKey.YOUTUBE, "r_ck").map { it.remoteId })
 
         // Unsubscribing hides the feed items, but Watch later keeps what was saved.
-        val watch = WatchRepository(db.watch(), Settings(ApplicationProvider.getApplicationContext()), clock)
+        val watch = WatchRepository(db.watch(), db.playlists(), Settings(ApplicationProvider.getApplicationContext()), clock)
         watch.toggleWatchLater(repo.searchLibrary(SourceKey.YOUTUBE, "cooking").single())
         subscriptions().unsubscribe("yt", "B")
         repo.searchLibrary(SourceKey.YOUTUBE, "home").let { rows ->

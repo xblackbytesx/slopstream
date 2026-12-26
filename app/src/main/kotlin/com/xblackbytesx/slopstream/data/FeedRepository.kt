@@ -83,7 +83,8 @@ class FeedRepository @Inject constructor(
     suspend fun searchLibrary(source: SourceKey, query: String): List<VideoRow> {
         val feed = LibrarySearch.feedQuery(source.id, query)?.let { feedDao.search(it) }.orEmpty()
         val later = LibrarySearch.watchLaterQuery(source.id, query)?.let { feedDao.search(it) }.orEmpty()
-        return (feed + later).distinctBy { it.source to it.remoteId }.sortedByDescending { it.publishedAt }
+        val listed = LibrarySearch.playlistQuery(source.id, query)?.let { feedDao.search(it) }.orEmpty()
+        return (feed + later + listed).distinctBy { it.source to it.remoteId }.sortedByDescending { it.publishedAt }
     }
 
     /** Refreshes when the last full refresh is older than [maxAgeMs]. */
@@ -225,6 +226,25 @@ class FeedRepository @Inject constructor(
         const val KEEP_PER_KIND = 200
     }
 }
+
+/** A video from outside the library as a tile shows it; WatchRepository.annotate adds what is known of it. */
+internal fun VideoItem.toRow() = VideoRow(
+    source = source.id,
+    remoteId = remoteId,
+    channelId = channelId,
+    channelName = channelName,
+    title = title,
+    publishedAt = publishedAt.toEpochMilli(),
+    kind = kind.name,
+    thumbnailUrl = thumbnailUrl,
+    durationSec = durationSec,
+    dateApproximate = dateApproximate,
+    dateUnknown = dateUnknown,
+    positionMs = null,
+    watchDurationMs = null,
+    watched = null,
+    inWatchLater = false,
+)
 
 internal fun VideoItem.toEntity(fetchedAt: Long, archived: Boolean = false) = FeedItemEntity(
     source = source.id,

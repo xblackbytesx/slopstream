@@ -12,11 +12,19 @@ import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 
+/** Whether the row aliased f, l or w is in Favorite videos: VideoRow.favorite. */
+internal const val F_FAVORITE =
+    "EXISTS (SELECT 1 FROM playlist_item v WHERE v.source = f.source AND v.playlistId = '$FAVORITES' AND v.remoteId = f.remoteId AND v.deletedAt IS NULL) AS favorite"
+internal const val L_FAVORITE =
+    "EXISTS (SELECT 1 FROM playlist_item v WHERE v.source = l.source AND v.playlistId = '$FAVORITES' AND v.remoteId = l.remoteId AND v.deletedAt IS NULL) AS favorite"
+internal const val W_FAVORITE =
+    "EXISTS (SELECT 1 FROM playlist_item v WHERE v.source = w.source AND v.playlistId = '$FAVORITES' AND v.remoteId = w.remoteId AND v.deletedAt IS NULL) AS favorite"
+
 internal const val VIDEO_ROW_COLUMNS = """
     f.source, f.remoteId, f.channelId, f.channelName, f.title, f.publishedAt, f.kind,
     f.thumbnailUrl, f.durationSec, f.dateApproximate, f.dateUnknown,
     w.positionMs AS positionMs, w.durationMs AS watchDurationMs, w.watched AS watched,
-    (l.remoteId IS NOT NULL AND l.deletedAt IS NULL) AS inWatchLater
+    (l.remoteId IS NOT NULL AND l.deletedAt IS NULL) AS inWatchLater, $F_FAVORITE
 """
 
 @Dao
@@ -229,12 +237,14 @@ interface WatchDao {
         upsertStateRaw(row.copy(rev = old?.rev, localVersion = (old?.localVersion ?: 0) + 1, syncedVersion = old?.syncedVersion ?: 0))
     }
 
-    /** What a history entry shows, from the feed cache or Watch later. */
+    /** What a history entry shows, from the feed cache, Watch later or a playlist. */
     @Query(
         """
         SELECT title, channelId, channelName, thumbnailUrl, kind FROM feed_item WHERE source = :source AND remoteId = :remoteId
         UNION ALL
         SELECT title, channelId, channelName, thumbnailUrl, kind FROM watch_later WHERE source = :source AND remoteId = :remoteId
+        UNION ALL
+        SELECT title, channelId, channelName, thumbnailUrl, kind FROM playlist_item WHERE source = :source AND remoteId = :remoteId
         LIMIT 1
         """,
     )
@@ -246,7 +256,7 @@ interface WatchDao {
             l.thumbnailUrl, l.durationSec, 0 AS dateApproximate,
             COALESCE((SELECT x.dateUnknown FROM feed_item x WHERE x.source = l.source AND x.remoteId = l.remoteId), 0) AS dateUnknown,
             w.positionMs AS positionMs, w.durationMs AS watchDurationMs, w.watched AS watched,
-            1 AS inWatchLater
+            1 AS inWatchLater, $L_FAVORITE
         FROM watch_later l
         LEFT JOIN watch_state w ON w.source = l.source AND w.remoteId = l.remoteId AND w.deletedAt IS NULL
         WHERE l.source = :source AND l.deletedAt IS NULL
@@ -264,7 +274,7 @@ interface WatchDao {
             COALESCE(w.kind, f.kind, 'VIDEO') AS kind, COALESCE(w.thumbnailUrl, f.thumbnailUrl) AS thumbnailUrl,
             COALESCE(f.durationSec, w.durationMs / 1000) AS durationSec, 0 AS dateApproximate, COALESCE(f.dateUnknown, 0) AS dateUnknown,
             w.positionMs AS positionMs, w.durationMs AS watchDurationMs, w.watched AS watched,
-            (l.remoteId IS NOT NULL AND l.deletedAt IS NULL) AS inWatchLater
+            (l.remoteId IS NOT NULL AND l.deletedAt IS NULL) AS inWatchLater, $W_FAVORITE
         FROM watch_state w
         LEFT JOIN feed_item f ON f.source = w.source AND f.remoteId = w.remoteId
         LEFT JOIN watch_later l ON l.source = w.source AND l.remoteId = w.remoteId
@@ -285,6 +295,81 @@ interface WatchDao {
     suspend fun upsertWatchLater(row: WatchLaterEntity) {
         val old = watchLater(row.source, row.remoteId)
         upsertWatchLaterRaw(row.copy(rev = old?.rev, localVersion = (old?.localVersion ?: 0) + 1, syncedVersion = old?.syncedVersion ?: 0))
+    }
+}
+
+/** The user's own playlists (decision 39). */
+@Dao
+interface PlaylistDao {
+    /** Favorite videos first, then the user's own by name. */
+    @Query(
+        """
+        SELECT p.id, p.title,
+            (SELECT COUNT(*) FROM playlist_item i WHERE i.source = :source AND i.playlistId = p.id AND i.deletedAt IS NULL) AS videos,
+            (SELECT i.remoteId FROM playlist_item i WHERE i.source = :source AND i.playlistId = p.id AND i.deletedAt IS NULL
+                ORDER BY i.addedAt DESC, i.remoteId LIMIT 1) AS coverId,
+            (SELECT i.thumbnailUrl FROM playlist_item i WHERE i.source = :source AND i.playlistId = p.id AND i.deletedAt IS NULL
+                ORDER BY i.addedAt DESC, i.remoteId LIMIT 1) AS coverUrl
+        FROM (
+            SELECT '$FAVORITES' AS id, '' AS title
+            UNION ALL
+            SELECT remoteId AS id, title FROM playlist WHERE source = :source AND deletedAt IS NULL
+        ) p
+        ORDER BY p.id != '$FAVORITES', p.title COLLATE NOCASE, p.id
+        """,
+    )
+    fun observe(source: String): Flow<List<PlaylistSummary>>
+
+    @Query(
+        """
+        SELECT l.source, l.remoteId, l.channelId, l.channelName, l.title, l.publishedAt, l.kind,
+            l.thumbnailUrl, l.durationSec, 0 AS dateApproximate, (l.publishedAt <= 0) AS dateUnknown,
+            w.positionMs AS positionMs, w.durationMs AS watchDurationMs, w.watched AS watched,
+            (n.remoteId IS NOT NULL AND n.deletedAt IS NULL) AS inWatchLater, $L_FAVORITE
+        FROM playlist_item l
+        LEFT JOIN watch_state w ON w.source = l.source AND w.remoteId = l.remoteId AND w.deletedAt IS NULL
+        LEFT JOIN watch_later n ON n.source = l.source AND n.remoteId = l.remoteId
+        WHERE l.source = :source AND l.playlistId = :playlistId AND l.deletedAt IS NULL
+        ORDER BY l.addedAt DESC, l.remoteId
+        """,
+    )
+    fun page(source: String, playlistId: String): PagingSource<Int, VideoRow>
+
+    /** The playlists [remoteId] is in, deleted playlists included. */
+    @Query("SELECT playlistId FROM playlist_item WHERE source = :source AND remoteId = :remoteId AND deletedAt IS NULL")
+    fun observeContaining(source: String, remoteId: String): Flow<List<String>>
+
+    @Query("SELECT * FROM playlist WHERE source = :source AND remoteId = :id")
+    fun observePlaylist(source: String, id: String): Flow<PlaylistEntity?>
+
+    @Query("SELECT * FROM playlist WHERE source = :source AND remoteId = :id")
+    suspend fun playlist(source: String, id: String): PlaylistEntity?
+
+    @Query("SELECT * FROM playlist_item WHERE source = :source AND playlistId = :playlistId AND remoteId = :remoteId")
+    suspend fun item(source: String, playlistId: String, remoteId: String): PlaylistItemEntity?
+
+    /** Any saved copy of a video, for one that is not in the feed cache. */
+    @Query("SELECT * FROM playlist_item WHERE source = :source AND remoteId = :remoteId AND deletedAt IS NULL LIMIT 1")
+    suspend fun anyItem(source: String, remoteId: String): PlaylistItemEntity?
+
+    @Upsert
+    suspend fun upsertPlaylistRaw(row: PlaylistEntity)
+
+    @Upsert
+    suspend fun upsertItemRaw(row: PlaylistItemEntity)
+
+    /** A local change: keeps the sync bookkeeping and marks the row unsynced. */
+    @Transaction
+    suspend fun upsertPlaylist(row: PlaylistEntity) {
+        val old = playlist(row.source, row.remoteId)
+        upsertPlaylistRaw(row.copy(rev = old?.rev, localVersion = (old?.localVersion ?: 0) + 1, syncedVersion = old?.syncedVersion ?: 0))
+    }
+
+    /** A local change: keeps the sync bookkeeping and marks the row unsynced. */
+    @Transaction
+    suspend fun upsertItem(row: PlaylistItemEntity) {
+        val old = item(row.source, row.playlistId, row.remoteId)
+        upsertItemRaw(row.copy(rev = old?.rev, localVersion = (old?.localVersion ?: 0) + 1, syncedVersion = old?.syncedVersion ?: 0))
     }
 }
 
@@ -318,6 +403,8 @@ interface SyncDao {
         SELECT (SELECT COUNT(*) FROM subscription WHERE localVersion > syncedVersion)
              + (SELECT COUNT(*) FROM watch_later WHERE localVersion > syncedVersion)
              + (SELECT COUNT(*) FROM watch_state WHERE localVersion > syncedVersion)
+             + (SELECT COUNT(*) FROM playlist WHERE localVersion > syncedVersion)
+             + (SELECT COUNT(*) FROM playlist_item WHERE localVersion > syncedVersion)
         """,
     )
     fun observeUnsynced(): Flow<Int>
@@ -382,6 +469,49 @@ interface SyncDao {
 
     @Query("DELETE FROM watch_state")
     suspend fun clearWatchState()
+
+    // Playlists (decision 39): the same operations.
+    @Query("SELECT * FROM playlist WHERE localVersion > syncedVersion LIMIT :limit")
+    suspend fun unsyncedPlaylists(limit: Int): List<PlaylistEntity>
+
+    @Query("SELECT * FROM playlist_item WHERE localVersion > syncedVersion LIMIT :limit")
+    suspend fun unsyncedPlaylistItems(limit: Int): List<PlaylistItemEntity>
+
+    @Query("UPDATE playlist SET syncedVersion = :version WHERE source = :source AND remoteId = :remoteId AND syncedVersion < :version")
+    suspend fun sentPlaylist(source: String, remoteId: String, version: Long)
+
+    @Query("UPDATE playlist_item SET syncedVersion = :version WHERE source = :source AND playlistId = :playlistId AND remoteId = :remoteId AND syncedVersion < :version")
+    suspend fun sentPlaylistItem(source: String, playlistId: String, remoteId: String, version: Long)
+
+    @Query("UPDATE playlist SET rev = :rev WHERE source = :source AND remoteId = :remoteId")
+    suspend fun rebasePlaylist(source: String, remoteId: String, rev: Long?)
+
+    @Query("UPDATE playlist_item SET rev = :rev WHERE source = :source AND playlistId = :playlistId AND remoteId = :remoteId")
+    suspend fun rebasePlaylistItem(source: String, playlistId: String, remoteId: String, rev: Long?)
+
+    @Query("SELECT * FROM playlist WHERE source = :source AND remoteId = :remoteId")
+    suspend fun playlist(source: String, remoteId: String): PlaylistEntity?
+
+    @Query("SELECT * FROM playlist_item WHERE source = :source AND playlistId = :playlistId AND remoteId = :remoteId")
+    suspend fun playlistItem(source: String, playlistId: String, remoteId: String): PlaylistItemEntity?
+
+    @Upsert
+    suspend fun putPlaylist(row: PlaylistEntity)
+
+    @Upsert
+    suspend fun putPlaylistItem(row: PlaylistItemEntity)
+
+    @Query("UPDATE playlist SET rev = NULL, localVersion = syncedVersion + 1")
+    suspend fun resendPlaylists()
+
+    @Query("UPDATE playlist_item SET rev = NULL, localVersion = syncedVersion + 1")
+    suspend fun resendPlaylistItems()
+
+    @Query("DELETE FROM playlist")
+    suspend fun clearPlaylists()
+
+    @Query("DELETE FROM playlist_item")
+    suspend fun clearPlaylistItems()
 }
 
 /**
@@ -419,10 +549,28 @@ object LibrarySearch {
             f.thumbnailUrl, f.durationSec, 0 AS dateApproximate,
             COALESCE((SELECT x.dateUnknown FROM feed_item x WHERE x.source = f.source AND x.remoteId = f.remoteId), 0) AS dateUnknown,
             w.positionMs AS positionMs, w.durationMs AS watchDurationMs, w.watched AS watched,
-            1 AS inWatchLater
+            1 AS inWatchLater, $F_FAVORITE
         FROM watch_later f
         LEFT JOIN watch_state w ON w.source = f.source AND w.remoteId = f.remoteId AND w.deletedAt IS NULL
         WHERE f.deletedAt IS NULL AND $where
+        ORDER BY f.publishedAt DESC, f.remoteId
+        LIMIT $LIMIT
+        """
+    }
+
+    /** The user's playlists, videos of channels not followed included. A video can come back twice. */
+    fun playlistQuery(source: String, query: String): SupportSQLiteQuery? = build(source, query) { where ->
+        """
+        SELECT f.source, f.remoteId, f.channelId, f.channelName, f.title, f.publishedAt, f.kind,
+            f.thumbnailUrl, f.durationSec, 0 AS dateApproximate, (f.publishedAt <= 0) AS dateUnknown,
+            w.positionMs AS positionMs, w.durationMs AS watchDurationMs, w.watched AS watched,
+            (n.remoteId IS NOT NULL AND n.deletedAt IS NULL) AS inWatchLater, $F_FAVORITE
+        FROM playlist_item f
+        LEFT JOIN watch_state w ON w.source = f.source AND w.remoteId = f.remoteId AND w.deletedAt IS NULL
+        LEFT JOIN watch_later n ON n.source = f.source AND n.remoteId = f.remoteId
+        WHERE f.deletedAt IS NULL AND $where
+            AND (f.playlistId = '$FAVORITES' OR EXISTS (
+                SELECT 1 FROM playlist p WHERE p.source = f.source AND p.remoteId = f.playlistId AND p.deletedAt IS NULL))
         ORDER BY f.publishedAt DESC, f.remoteId
         LIMIT $LIMIT
         """

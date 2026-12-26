@@ -20,6 +20,8 @@ for phones, tablets and TVs (Android 11+, including the NVIDIA Shield and Google
   optional cap at 2160p, 1440p, 1080p or 720p.
 - A device check on first start measures decoders, display and connection speed.
 - Resume where you left off, watched marks, Watch later and History.
+- Favorite videos and playlists of your own: long-press a video (or use the player) and tick
+  where it goes. Creators' playlists are on their channel page, next to Videos, Shorts and Live.
 - TV: made for the remote. Every screen is a press or two away on the rail, Back steps back
   one level at a time, and focus always shows. The player's extras sit in one row under the
   video; hold left or right to seek faster. Refresh-rate matching.
@@ -105,7 +107,7 @@ to your own sync server. Nothing here bypasses a paywall: you see what your plan
 
 With [Slopstream server](https://github.com/xblackbytesx/slopstream-server) running at home,
 every person in the house gets one library across their devices: subscriptions and
-favorites, Watch later, progress and history, and their own Floatplane and Sauce+ sign-ins
+favorites, Watch later, playlists, progress and history, and their own Floatplane and Sauce+ sign-ins
 (sign in once, on any device). The server also fetches the video lists all day, so a TV shows
 a fresh grid the moment it is switched on, and changes reach an open app within seconds.
 With a server, "Play on…" (in a video's menu or the player) sends a video to a player that

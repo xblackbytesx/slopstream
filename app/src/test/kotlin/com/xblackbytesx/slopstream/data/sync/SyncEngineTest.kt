@@ -10,6 +10,7 @@ import com.xblackbytesx.slopstream.core.SourceKey
 import com.xblackbytesx.slopstream.data.AccountStatus
 import com.xblackbytesx.slopstream.data.Accounts
 import com.xblackbytesx.slopstream.data.Clock
+import com.xblackbytesx.slopstream.data.PlaylistRepository
 import com.xblackbytesx.slopstream.data.Settings
 import com.xblackbytesx.slopstream.data.Sources
 import com.xblackbytesx.slopstream.data.SubscriptionRepository
@@ -48,7 +49,8 @@ class SyncEngineTest {
         val accounts = Accounts(MemorySecretStore(*signedIn))
         val sources = Sources(FakeSource(), fakeFloatplane())
         val subs = SubscriptionRepository(db.subscriptions(), Settings(ctx), sources, clock)
-        val watch = WatchRepository(db.watch(), Settings(ctx), clock)
+        val watch = WatchRepository(db.watch(), db.playlists(), Settings(ctx), clock)
+        val playlists = PlaylistRepository(db.playlists(), Settings(ctx), clock)
         val store = MemorySyncStore()
         val engine = SyncEngine(db, store, accounts, sources, subs, clock) { _, _ -> server }
 
@@ -125,8 +127,9 @@ class SyncEngineTest {
     @Test
     fun anEditMadeDuringASyncIsNeitherLostNorOverwritten() = runTest {
         val phone = Device()
+        // The first sync goes round twice (playlists); this is about one round.
+        phone.connect(); phone.engine.sync()
         phone.follow("UC1")
-        phone.connect()
         server.during = { phone.subs.setFavorite("yt", "UC1", true) }
         phone.engine.sync()
         assertTrue("kept", phone.sub("UC1")!!.favorite)
@@ -252,5 +255,65 @@ class SyncEngineTest {
         assertTrue(phone.store.current().lastError!!.contains("no longer accepts"))
         assertNotNull(phone.sub("UC1"))
         assertEquals(1, phone.unsynced())
+    }
+
+    @Test
+    fun playlistsReachTheOtherDevice() = runTest {
+        val phone = Device()
+        val bikes = phone.playlists.create("yt", "Bikes")!!
+        phone.playlists.setIn(row("v1"), bikes, on = true)
+        phone.playlists.toggleFavorite(row("v1"))
+        phone.connect(); phone.engine.sync()
+        assertEquals("one sync learns the server has playlists and sends them", 0, phone.unsynced())
+        val tv = Device()
+        tv.connect(); tv.engine.sync()
+        assertEquals(listOf("" to 1, "Bikes" to 1), tv.playlists.observe(SourceKey.YOUTUBE).first().map { it.title to it.videos })
+        assertEquals(setOf("favorites", bikes), tv.playlists.containing("yt", "v1").first())
+
+        // Out of one playlist, renamed, and deleted: each arrives.
+        clock.t += 10_000
+        tv.playlists.setIn(row("v1"), bikes, on = false)
+        tv.playlists.rename("yt", bikes, " Bike repair ")
+        tv.engine.sync(); phone.engine.sync()
+        assertEquals(setOf("favorites"), phone.playlists.containing("yt", "v1").first())
+        assertEquals("Bike repair", phone.playlists.title("yt", bikes).first())
+        clock.t += 10_000
+        phone.playlists.delete("yt", bikes)
+        phone.engine.sync(); tv.engine.sync()
+        assertNull(tv.playlists.title("yt", bikes).first())
+        assertEquals(0, tv.unsynced() + phone.unsynced())
+    }
+
+    @Test
+    fun playlistsWaitForAServerThatKeepsThem() = runTest {
+        server.beforePlaylists = true
+        val phone = Device()
+        phone.connect()
+        phone.playlists.toggleFavorite(row("v1"))
+        phone.follow("UC1")
+        phone.engine.sync()
+        assertEquals("the subscription went up, the favorite waits", 1, phone.unsynced())
+        assertTrue(server.playlistItems.isEmpty())
+
+        server.beforePlaylists = false
+        phone.engine.sync()
+        assertEquals(0, phone.unsynced())
+        assertEquals(setOf("yt:favorites:v1"), server.playlistItems.keys)
+    }
+
+    /** The TV synced past the phone's playlists while its app did not know them yet. */
+    @Test
+    fun anAppThatLearnsPlaylistsGetsTheOnesItMissed() = runTest {
+        val phone = Device()
+        phone.playlists.toggleFavorite(row("v1"))
+        phone.connect(); phone.engine.sync()
+        val tv = Device()
+        tv.connect()
+        tv.store.update { it.copy(cursor = server.playlistItems.values.single().rev!!) }
+        tv.engine.sync()
+        assertEquals(setOf("favorites"), tv.playlists.containing("yt", "v1").first())
+        val syncs = server.syncs
+        tv.engine.sync()
+        assertEquals("starting over happens once", syncs + 1, server.syncs)
     }
 }

@@ -5,7 +5,7 @@ import androidx.room.Entity
 import androidx.room.Index
 
 /*
- * Rows the sync server merges (subscription, watch_state, watch_later) carry `updatedAt` (epoch
+ * Rows the sync server merges (subscription, watch_state, watch_later, playlist, playlist_item) carry `updatedAt` (epoch
  * ms, the conflict clock), `deletedAt` (tombstone, never a hard delete) and the writing
  * `deviceId`, plus the sync bookkeeping (`rev`, `localVersion`, `syncedVersion`; AGENTS.md
  * decision 18). Everything keyed by (source, remoteId) so Floatplane and Sauce+ fit the same
@@ -113,6 +113,67 @@ data class WatchLaterEntity(
     @ColumnInfo(defaultValue = "0") val syncedVersion: Long = 0,
 )
 
+/** The built-in playlist, "Favorite videos": items only, never a [PlaylistEntity]. As on the server. */
+const val FAVORITES = "favorites"
+
+/** A playlist the user made, on one service (decision 39). */
+@Entity(tableName = "playlist", primaryKeys = ["source", "remoteId"])
+data class PlaylistEntity(
+    val source: String,
+    /** A UUID made where the playlist was. */
+    val remoteId: String,
+    val title: String,
+    val addedAt: Long,
+    val updatedAt: Long,
+    val deletedAt: Long?,
+    val deviceId: String,
+    // Sync, never set by repositories: the DAO's write keeps them (see WatchLaterEntity).
+    @ColumnInfo(defaultValue = "NULL") val rev: Long? = null,
+    @ColumnInfo(defaultValue = "0") val localVersion: Long = 0,
+    @ColumnInfo(defaultValue = "0") val syncedVersion: Long = 0,
+)
+
+/**
+ * One video in one playlist, with its display fields as in [WatchLaterEntity]. The rows of a
+ * deleted playlist stay as they are: nothing shows them without the playlist.
+ */
+@Entity(
+    tableName = "playlist_item",
+    primaryKeys = ["source", "playlistId", "remoteId"],
+    indices = [Index("source", "remoteId")],
+)
+data class PlaylistItemEntity(
+    val source: String,
+    /** A [PlaylistEntity.remoteId], or [FAVORITES]. */
+    val playlistId: String,
+    val remoteId: String,
+    val title: String,
+    val channelId: String,
+    val channelName: String,
+    val thumbnailUrl: String?,
+    val durationSec: Long?,
+    val publishedAt: Long,
+    val kind: String,
+    /** The playlist's order: newest first. */
+    val addedAt: Long,
+    val updatedAt: Long,
+    val deletedAt: Long?,
+    val deviceId: String,
+    @ColumnInfo(defaultValue = "NULL") val rev: Long? = null,
+    @ColumnInfo(defaultValue = "0") val localVersion: Long = 0,
+    @ColumnInfo(defaultValue = "0") val syncedVersion: Long = 0,
+)
+
+/** One of the user's playlists as its card shows it; [title] is empty for [FAVORITES]. */
+data class PlaylistSummary(
+    val id: String,
+    val title: String,
+    val videos: Int,
+    /** Of the video added last. */
+    val coverId: String?,
+    val coverUrl: String?,
+)
+
 /** A feed or watch-later row joined with its watch state, as the tiles show it. */
 data class VideoRow(
     val source: String,
@@ -130,6 +191,8 @@ data class VideoRow(
     @ColumnInfo(name = "watchDurationMs") val watchDurationMs: Long?,
     @ColumnInfo(name = "watched") val watched: Boolean?,
     @ColumnInfo(name = "inWatchLater") val inWatchLater: Boolean,
+    /** In Favorite videos. */
+    @ColumnInfo(name = "favorite") val favorite: Boolean = false,
 )
 
 /**

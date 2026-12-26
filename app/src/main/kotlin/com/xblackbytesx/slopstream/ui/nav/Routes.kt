@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object SettingsRoute
 @Serializable data object ImportRoute
 @Serializable data object SyncConnectRoute
+@Serializable data object PlaylistsRoute
 @Serializable data object HistoryRoute
 @Serializable data object DownloadsRoute
 @Serializable data object ExtractorLogRoute
@@ -22,6 +23,12 @@ import kotlinx.serialization.Serializable
 /** Signing in to a service that needs an account; [source] is a SourceKey id (Floatplane). */
 @Serializable data class SignInRoute(val source: String)
 @Serializable data class ChannelRoute(val source: String, val channelId: String, val name: String)
+/** One of the user's playlists (decision 39); [id] can be Favorite videos' (FAVORITES). */
+@Serializable data class OwnPlaylistRoute(val source: String, val id: String, val title: String)
+
+/** A playlist a channel made, on the service. */
+@Serializable data class ChannelPlaylistRoute(val source: String, val playlistId: String, val title: String, val channelName: String)
+
 /**
  * [remote]: a session sent to this TV from another device (decision 28), starting at [startMs];
  * [guest] when it came from someone else, whose library keeps its progress.

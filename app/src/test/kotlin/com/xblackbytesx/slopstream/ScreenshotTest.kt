@@ -19,6 +19,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.ui.test.isDialog
+import com.xblackbytesx.slopstream.data.PagesState
+import com.xblackbytesx.slopstream.data.db.PlaylistSummary
+import com.xblackbytesx.slopstream.ui.components.ActionIcon
+import com.xblackbytesx.slopstream.ui.components.SecondaryButton
+import com.xblackbytesx.slopstream.ui.components.VideoMenuActions
+import com.xblackbytesx.slopstream.ui.components.VideoMenuDialog
+import com.xblackbytesx.slopstream.ui.feed.ChannelTab
+import com.xblackbytesx.slopstream.ui.feed.ChannelTabs
+import com.xblackbytesx.slopstream.ui.feed.WatchLaterLinks
+import com.xblackbytesx.slopstream.ui.playlists.PagesFooter
+import com.xblackbytesx.slopstream.ui.playlists.PlaylistCard
+import com.xblackbytesx.slopstream.ui.playlists.PlaylistGrid
+import com.xblackbytesx.slopstream.ui.playlists.SaveSheet
+import com.xblackbytesx.slopstream.ui.playlists.SaveSheetDialog
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -283,9 +302,90 @@ class ScreenshotTest {
         }
     }
 
+    private val cards = listOf(
+        PlaylistCard("favorites", "Favorite videos", 12, "test://a1", favorites = true),
+        PlaylistCard("p1", "Bike repair", 4, "test://a3"),
+        PlaylistCard("p2", "Home server ideas for the attic and the garage", 31, "test://a2"),
+        PlaylistCard("p3", "Watch with the kids", 0, null),
+    )
+
+    /** Decision 39: the user's own playlists. */
+    @Composable
+    private fun Playlists() = AppChrome(current = if (LocalIsTv.current) 4 else -1, onSelect = {}) { modifier ->
+        Column(modifier) {
+            ScreenHeader("Playlists", actions = { SecondaryButton("New", {}, icon = Icons.Filled.Add) })
+            PlaylistGrid(cards, {}, onMenu = {})
+        }
+    }
+
+    @Test @Config(qualifiers = TV)
+    fun tvPlaylists() = shot("tv-playlists", isTv = true) { Playlists() }
+
+    @Test @Config(qualifiers = PHONE)
+    fun phonePlaylists() = shot("phone-playlists", isTv = false) { Playlists() }
+
+    @Test @Config(qualifiers = PHONE)
+    fun phoneWatchLater() = shot("phone-watch-later", isTv = false) {
+        val items = flowOf(PagingData.from(sampleRows.map { it.copy(favorite = it.remoteId == "a5") }.drop(4))).collectAsLazyPagingItems()
+        AppChrome(current = 3, onSelect = {}) { modifier ->
+            Column(modifier) {
+                ScreenHeader("Watch later")
+                WatchLaterLinks({}, {}, {})
+                VideoGrid(items, noop)
+            }
+        }
+    }
+
+    /** A channel's page on its Playlists tab. */
+    @Composable
+    private fun ChannelPage() = AppChrome(current = -1, onSelect = {}) { modifier ->
+        Column(modifier) {
+            ScreenHeader("Technology Connections", actions = {
+                if (!LocalIsTv.current) {
+                    ActionIcon(Icons.Filled.Star, "Favorite channel", {})
+                    ActionIcon(Icons.Filled.MoreVert, "More", {})
+                }
+            })
+            ChannelTabs(ChannelTab.entries, ChannelTab.PLAYLISTS, {}) {
+                SecondaryButton("Add to favorites", {}, icon = Icons.Filled.StarBorder)
+                SecondaryButton("Unsubscribe", {})
+            }
+            PlaylistGrid(cards.map { it.copy(favorites = false) }, {}, footer = { PagesFooter(PagesState(cards), "playlists") {} })
+        }
+    }
+
+    @Test @Config(qualifiers = TV)
+    fun tvChannelPlaylists() = shot("tv-channel-playlists", isTv = true) { ChannelPage() }
+
+    @Test @Config(qualifiers = PHONE)
+    fun phoneChannelPlaylists() = shot("phone-channel-playlists", isTv = false) { ChannelPage() }
+
+    private fun dialogShot(name: String, isTv: Boolean, content: @Composable () -> Unit) {
+        rule.setContent { SlopstreamTheme(isTv = isTv) { content() } }
+        rule.waitForIdle()
+        rule.onNode(isDialog()).captureRoboImage(File(outDir, "$name.png").path)
+    }
+
+    private val saveSheet = SaveSheet(
+        sampleRows[0],
+        cards.map { PlaylistSummary(it.id, it.title, it.videos!!.toInt(), null, null) },
+        setOf("favorites", "p2"),
+    )
+
+    @Test @Config(qualifiers = PHONE)
+    fun phoneSaveSheet() = dialogShot("phone-save-sheet", isTv = false) { SaveSheetDialog(saveSheet, { _, _ -> }, {}, {}) }
+
+    @Test @Config(qualifiers = TV)
+    fun tvSaveSheet() = dialogShot("tv-save-sheet", isTv = true) { SaveSheetDialog(saveSheet, { _, _ -> }, {}, {}) }
+
+    @Test @Config(qualifiers = PHONE)
+    fun phoneVideoMenu() = dialogShot("phone-video-menu", isTv = false) {
+        VideoMenuDialog(sampleRows[0], VideoMenuActions({}, {}, {}, openChannel = {}, comments = {}, playOn = {}, toggleFavorite = {}, saveToPlaylist = {}, removeFromPlaylist = {}), {})
+    }
+
     @Composable
     private fun Subscriptions(filter: String) {
-        AppChrome(current = 4, onSelect = {}) { modifier ->
+        AppChrome(current = 7, onSelect = {}) { modifier ->
             Column(modifier) {
                 ScreenHeader("Subscriptions", status = "8 channels \u00b7 3 favorites")
                 SubscriptionList(sampleSubscriptions, filter, {}, {}, { _, _ -> }, {})

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.WatchLater
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.WindowInsets
@@ -102,6 +103,9 @@ import com.xblackbytesx.slopstream.ui.feed.ListNav
 import com.xblackbytesx.slopstream.ui.feed.ShortsScreen
 import com.xblackbytesx.slopstream.ui.feed.VideosScreen
 import com.xblackbytesx.slopstream.ui.feed.WatchLaterScreen
+import com.xblackbytesx.slopstream.ui.playlists.ChannelPlaylistScreen
+import com.xblackbytesx.slopstream.ui.playlists.OwnPlaylistScreen
+import com.xblackbytesx.slopstream.ui.playlists.PlaylistsScreen
 import com.xblackbytesx.slopstream.ui.player.MiniPlayer
 import com.xblackbytesx.slopstream.ui.player.MiniPlayerViewModel
 import com.xblackbytesx.slopstream.ui.player.PlayerScreen
@@ -121,8 +125,8 @@ import com.xblackbytesx.slopstream.ui.theme.Palette
 import kotlin.reflect.KClass
 
 /**
- * [tvOnly]: phones reach it from a screen instead (Search from the headers, History and
- * Downloads from Watch later), keeping the bottom bar at five. On TV every screen worth going
+ * [tvOnly]: phones reach it from a screen instead (Search from the headers, Playlists, History
+ * and Downloads from Watch later), keeping the bottom bar at five. On TV every screen worth going
  * back to is one press away on the rail.
  */
 private data class TopLevel(val route: Any, val type: KClass<*>, val label: String, val icon: ImageVector, val tvOnly: Boolean = false)
@@ -131,7 +135,8 @@ private val TOP_LEVEL = listOf(
     TopLevel(SearchRoute, SearchRoute::class, "Search", Icons.Filled.Search, tvOnly = true),
     TopLevel(VideosRoute, VideosRoute::class, "Videos", Icons.Filled.VideoLibrary),
     TopLevel(ShortsRoute, ShortsRoute::class, "Shorts", Icons.Filled.Slideshow),
-    TopLevel(WatchLaterRoute, WatchLaterRoute::class, "Watch later", Icons.AutoMirrored.Filled.PlaylistPlay),
+    TopLevel(WatchLaterRoute, WatchLaterRoute::class, "Watch later", Icons.Filled.WatchLater),
+    TopLevel(PlaylistsRoute, PlaylistsRoute::class, "Playlists", Icons.AutoMirrored.Filled.PlaylistPlay, tvOnly = true),
     TopLevel(HistoryRoute, HistoryRoute::class, "History", Icons.Filled.History, tvOnly = true),
     TopLevel(DownloadsRoute, DownloadsRoute::class, "Downloads", Icons.Filled.Download, tvOnly = true),
     TopLevel(SubscriptionsRoute, SubscriptionsRoute::class, "Subscriptions", Icons.Filled.Subscriptions),
@@ -210,6 +215,7 @@ fun AppNav(
         search = { goTop(TOP_LEVEL.first { it.route == SearchRoute }) },
         history = { nav.navigate(HistoryRoute) },
         downloads = { nav.navigate(DownloadsRoute) },
+        playlists = { nav.navigate(PlaylistsRoute) },
         comments = { nav.navigate(CommentsRoute(it.source, it.remoteId, it.title)) },
         signIn = signIn,
         playOn = sendRow,
@@ -233,6 +239,11 @@ fun AppNav(
             composable<VideosRoute> { VideosScreen(listNav) }
             composable<ShortsRoute> { ShortsScreen(listNav) }
             composable<WatchLaterRoute> { WatchLaterScreen(listNav) }
+            composable<PlaylistsRoute> {
+                PlaylistsScreen(open = { source, c -> nav.navigate(OwnPlaylistRoute(source.id, c.id, c.title)) }, signIn = signIn)
+            }
+            composable<OwnPlaylistRoute> { OwnPlaylistScreen(listNav, onGone = { nav.popBackStack() }) }
+            composable<ChannelPlaylistRoute> { ChannelPlaylistScreen(listNav) }
             composable<HistoryRoute> { HistoryScreen(listNav) }
             composable<DownloadsRoute> { DownloadsScreen(play = { nav.navigate(PlayerRoute(it.source, it.remoteId, it.title, it.channelName)) }) }
             composable<CommentsRoute> { CommentsScreen() }
@@ -261,7 +272,11 @@ fun AppNav(
             composable<AddChannelRoute> { AddChannelScreen() }
             composable<ImportRoute> { ImportScreen() }
             composable<ChannelRoute> {
-                ChannelScreen(listNav.copy(play = { nav.play(it, fromChannel = true) }), onUnsubscribed = { nav.popBackStack() })
+                ChannelScreen(
+                    listNav.copy(play = { nav.play(it, fromChannel = true) }),
+                    onUnsubscribed = { nav.popBackStack() },
+                    openPlaylist = { p, channel -> nav.navigate(ChannelPlaylistRoute(p.source.id, p.remoteId, p.title, channel)) },
+                )
             }
             composable<PlayerRoute> {
                 PlayerScreen(
@@ -447,8 +462,8 @@ private fun TvRail(
                 onEnter = { current?.let { requesters[it] }?.let { runCatching { it.requestFocus() } } }
             }
             .focusGroup()
-            // Eight items fit 540 dp (a 1080p TV) with room to spare.
-            .padding(vertical = 20.dp, horizontal = 12.dp),
+            // Nine items fit 540 dp (a 1080p TV).
+            .padding(vertical = 16.dp, horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(

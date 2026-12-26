@@ -190,7 +190,7 @@ A new service is a new JVM module implementing `ContentSource`, registered in
 18. **Sync server** (2026-10-23; the contract is `/workspace/slopstream-server/AGENTS.md`):
     optional, one library per person, the server leads.
     - **What syncs**: `subscription`, `watch_later`, `watch_state` (progress, and history
-      through its display fields and `deletedAt`, schema 3) and the person's own Floatplane
+      through its display fields and `deletedAt`, schema 3), playlists (decision 39) and the person's own Floatplane
       and Sauce+ sessions. Feed items and settings do not.
     - **Bookkeeping** (schema 3): `rev` (the server's, null until synced), `localVersion`
       and `syncedVersion`. Every repository write goes through the DAO's `upsert*`, which
@@ -557,7 +557,7 @@ A new service is a new JVM module implementing `ContentSource`, registered in
       of the app. Other screens close at their top as before.
     - **The rail lands on the screen shown** (`focusProperties.onEnter`), whatever row the
       remote left from, and Right gives back the item you left (`focusRestorer` on the
-      content). History and Downloads are rail items on TV (eight items fit 540 dp); phones
+      content). History and Downloads are rail items on TV (Playlists too since decision 39); phones
       keep them as Watch later's buttons.
     - **One focus look for every control.** Tiles and rows lift (`focusLift`); Material
       buttons, chips and icon buttons get the same accent ring (`tvFocusRing`, through
@@ -570,8 +570,8 @@ A new service is a new JVM module implementing `ContentSource`, registered in
       the right as round icons that open up to show their label while focused
       (`BottomControls`, screenshot `tv-player-controls`). The seek bar sits just above, under
       a soft scrim. More stays on phones with the same items. Channel replaces the player, which would otherwise play on unseen
-      under the channel page. Channel and Watch later need the video's row in the library and
-      are off for a video sent to this TV.
+      under the channel page. Channel needs the video in the feed
+      cache, Watch later and Save to playlist something known of it (`rowOutsideFeed`); all are off for a video sent to this TV.
     - Not built: an up-next card at the end of a video (offered, the user chose without it).
 35. **Two standard build types; release is the one to run** (2026-12-10, the user, as in
     their launcher and learning-app projects). `debug` is for the debugger, tests and lint
@@ -630,16 +630,43 @@ A new service is a new JVM module implementing `ContentSource`, registered in
       with `SearchPage.Cursor`), in the phone's video layout (decision 36).
     - On TV a pressed button that disappears (search, try again) hands focus to the newest
       recent search, so it never falls to the rail.
+39. **Playlists** (2026-12-26, the user's request: favorite videos, own lists, and the ones
+    creators make). One word for both, as on YouTube; where you are says whose they are: your
+    own are on the Playlists screen, a channel's under the Playlists tab of its page.
+    - **Your own** belong to one service each (decision 12). **Favorite videos** is built in
+      (id `favorites`: items only, no `playlist` row, never renamed or deleted). A **star is a
+      favorite channel, a heart a favorite video**; keep the two apart in icons and words.
+    - **Saving**: the video menu has the heart and "Save to playlist…" (`SaveSheetHost`: a tick
+      per playlist, written at once, and New playlist in place), the player has Save to
+      playlist among its extras. On a playlist's own page the menu takes the video out.
+    - **Order**: added last first. No reordering and no playing on to the next one.
+    - **Tables** (schema 9): `playlist`, and `playlist_item` with the video's display fields, so
+      an item shows without the feed cache. Deleting a playlist leaves its items as rows, shown
+      and searched nowhere. Library search covers playlists.
+    - **Sync**: both kinds of row, like the rest (decision 18), from server 0.7.0. An older
+      server would drop them silently, so they are sent only after an answer that carries
+      `playlists` (`SyncConfig.playlists`) and wait unsynced until then. The first such answer
+      starts the cursor over once: an older app may have passed rows it ignored.
+    - **A channel's** (`ContentSource.channelPlaylists`, `playlistVideos`; capability
+      `hasPlaylists`, YouTube only) are asked for when the tab or playlist is opened, a page
+      per press, in memory only (`Pages`), in the service's order. Their videos may be of
+      channels not followed, so the menu has no "Go to" there. `WatchRepository.annotate` adds
+      the marks and remembers the rows, so history and saving know what is played from there.
+    - **Channel page**: the tabs have their row to themselves (`ChannelTabs`). On phones the star
+      sits in the title row and ⋮ holds Search and Unsubscribe; on TV Favorite and Unsubscribe
+      stand at the end of the tab row.
+    - TV has Playlists on the rail (nine items; that is what 540 dp fits); phones a button on
+      Watch later. Watch later's icon is the clock now, so the list icon means playlists.
 
 ## Invariants
 
 - **No algorithmic content.** Feeds hold only subscribed channels; ordering is publish date
-  only. The one exception is what the user searches for: Search shows YouTube's own order
-  (decision 38).
+  only. The exceptions are what the user asks for: Search shows YouTube's own order
+  (decision 38), a channel's playlist the order its maker gave it (decision 39).
 - **Shorts never appear in the Videos feed.** They have their own screen and player.
 - **Last good copy.** A failed or blocked refresh never deletes cached items. A
   `SourceBlockedException` (429/403/bot check) stops the whole run.
-- **Sync-ready rows.** `subscription`, `watch_state`, `watch_later` carry `updatedAt`,
+- **Sync-ready rows.** `subscription`, `watch_state`, `watch_later`, `playlist`, `playlist_item` carry `updatedAt`,
   `deletedAt` (tombstone, never hard delete) and `deviceId`. `feed_item` is cache, filled by
   this device or from the sync server's lists (decision 19); `subscription.feedRev` too.
 - **Imports only add.** An export never unsubscribes anything. (Account subscriptions mirror

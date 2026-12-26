@@ -62,22 +62,35 @@ class PlayerViewModel @Inject constructor(
     val comments: CommentsLoader? = sources[route.source].takeIf { it.capabilities.hasComments }
         ?.let { CommentsLoader(it, route.videoId, viewModelScope) }
 
-    /** The video's row in the library, when it has one: when it came out, for the Description tab. */
+    /**
+     * What this device knows of the video, from the library or the search or playlist it was
+     * opened from: when it came out, and what saving it needs. Null for one it knows nothing of.
+     */
     private val _row = MutableStateFlow<VideoRow?>(null)
     val row: StateFlow<VideoRow?> = _row.asStateFlow()
 
-    /** Saves or unsaves the video for later; only for one in the library ([row]). */
+    /** Its channel has a page here: the video is in the feed cache, not from elsewhere. */
+    var channelKnown = false
+        private set
+
+    private suspend fun findRow() {
+        val cached = feed.row(route.source, route.videoId)
+        channelKnown = cached != null
+        _row.value = cached ?: watch.rowOutsideFeed(route.source, route.videoId)
+    }
+
+    /** Saves or unsaves the video for later. */
     fun toggleWatchLater() {
         val r = _row.value ?: return
         viewModelScope.launch {
             watch.toggleWatchLater(r)
-            _row.value = feed.row(route.source, route.videoId)
+            findRow()
         }
     }
 
     init {
         if (reclaimed == null) engine.load(route.source, route.videoId, startAtMs = route.startMs.takeIf { it >= 0 })
-        viewModelScope.launch { _row.value = feed.row(route.source, route.videoId) }
+        viewModelScope.launch { findRow() }
     }
 
     /** Leaving an audio-only play hands it to the mini player instead of ending it. */

@@ -53,7 +53,7 @@ class TvRemoteTest {
 
     // The rail's order: Search, Videos, Shorts, Watch later, History, Downloads, Subscriptions, Settings.
     private val videos = 1
-    private val settings = 7
+    private val settings = 8
 
     private fun back() {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
